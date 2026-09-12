@@ -1,0 +1,20 @@
+# Maxfiy kalitlar va muhit fayllari (O'TA MUHIM)
+.env
+.env.*
+*.env
+backend/.env
+frontend/.env
+frontend/.env.local
+
+# Python va tizim keshlari
+__pycache__/
+*.pyc
+.DS_Store
+
+# Kutubxonalar va build fayllari
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+dist/
+.next/
+build/
