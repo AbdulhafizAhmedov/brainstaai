@@ -1,0 +1,13 @@
+{
+  "name": "vocabmaster",
+  "version": "2.0.0",
+  "scripts": {
+    "build": "tsc && next build",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "ioredis": "^6.0.0",
+    "rate-limit-redis": "^6.0.1",
+    "redis": "^6.2.1"
+  }
+}
