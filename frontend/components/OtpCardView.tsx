@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../context/AuthProvider';
 import { formatPhoneDigits } from './PhoneInput';
+import { getApiUrl } from '../lib/apiClient';
 
 interface OtpCardViewProps {
   phoneDigits: string;
@@ -134,9 +135,10 @@ export default function OtpCardView({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/auth/initiate-phone-auth', {
+      const res = await fetch(getApiUrl('/api/auth/initiate-phone-auth'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ phoneNumber: getFullPhoneNumber() }),
       });
 
@@ -167,9 +169,10 @@ export default function OtpCardView({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/auth/verify-phone-otp', {
+      const res = await fetch(getApiUrl('/api/auth/verify-phone-otp'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           sessionId,
           phoneNumber: getFullPhoneNumber(),

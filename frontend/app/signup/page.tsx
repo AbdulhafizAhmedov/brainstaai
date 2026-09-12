@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthProvider';
 import PhoneInput from '../../components/PhoneInput';
 import OtpCardView from '../../components/OtpCardView';
 import AppleHello from '../../components/AppleHello';
+import { getApiUrl } from '../../lib/apiClient';
 
 export default function SignupPage() {
   // Mode toggle: 'phone' (default) or 'email'
@@ -40,9 +41,10 @@ export default function SignupPage() {
 
     try {
       const fullPhone = `+998${phoneDigits}`;
-      const res = await fetch('/api/auth/initiate-phone-auth', {
+      const res = await fetch(getApiUrl('/api/auth/initiate-phone-auth'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ phoneNumber: fullPhone }),
       });
 
@@ -85,9 +87,10 @@ export default function SignupPage() {
     }
 
     try {
-      const res = await fetch('/api/auth/register', {
+      const res = await fetch(getApiUrl('/api/auth/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ name, email, password }),
       });
 
@@ -120,9 +123,10 @@ export default function SignupPage() {
             }
             try {
               setLoading(true);
-              const res = await fetch('/api/auth/google', {
+              const res = await fetch(getApiUrl('/api/auth/google'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
                 body: JSON.stringify({ idToken: response.credential }),
               });
               const data = await res.json();

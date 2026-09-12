@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ThemeToggle } from '../../../components/ThemeToggle';
 import { useAuth } from '../../../context/AuthProvider';
 import { formatPhoneDigits } from '../../../components/PhoneInput';
+import { getApiUrl } from '../../../lib/apiClient';
 
 export default function SignupNamePage() {
   const router = useRouter();
@@ -72,9 +73,10 @@ export default function SignupNamePage() {
     setLoading(true);
 
     try {
-      const res = await fetch('/api/auth/complete-signup', {
+      const res = await fetch(getApiUrl('/api/auth/complete-signup'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           sessionId,
           name: trimmedName,

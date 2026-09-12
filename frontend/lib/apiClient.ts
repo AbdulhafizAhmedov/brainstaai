@@ -1,4 +1,12 @@
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '';
+export const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
+
+export function getApiUrl(path: string): string {
+  if (path.startsWith('http://') || path.startsWith('https://')) {
+    return path;
+  }
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  return BACKEND_URL ? `${BACKEND_URL}${cleanPath}` : cleanPath;
+}
 
 const ACCESS_TOKEN_KEY = 'token';
 const USER_KEY = 'user';
@@ -21,7 +29,7 @@ async function refreshAccessToken(): Promise<boolean> {
 
   refreshPromise = (async () => {
     try {
-      const res = await fetch(`${BACKEND_URL}/api/auth/refresh`, {
+      const res = await fetch(getApiUrl('/api/auth/refresh'), {
         method: 'POST',
         credentials: 'include',
       });
@@ -47,6 +55,7 @@ export async function authFetch(
   url: string,
   options: RequestInit = {}
 ): Promise<Response> {
+  const fullUrl = getApiUrl(url);
   const token = localStorage.getItem(ACCESS_TOKEN_KEY);
   const headers = new Headers(options.headers || {});
 
@@ -54,7 +63,7 @@ export async function authFetch(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(url, {
+  const res = await fetch(fullUrl, {
     ...options,
     headers,
     credentials: 'include',
@@ -65,7 +74,7 @@ export async function authFetch(
     if (refreshed) {
       const newToken = localStorage.getItem(ACCESS_TOKEN_KEY);
       headers.set('Authorization', `Bearer ${newToken}`);
-      return fetch(url, {
+      return fetch(fullUrl, {
         ...options,
         headers,
         credentials: 'include',
@@ -113,7 +122,7 @@ export const authClient = {
       document.documentElement.style.setProperty('--app-font-scale', '1.0');
     }
     logoutListeners.forEach((fn) => fn());
-    fetch(`${BACKEND_URL}/api/auth/logout`, {
+    fetch(getApiUrl('/api/auth/logout'), {
       method: 'POST',
       credentials: 'include',
     }).catch(() => {});

@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthProvider';
-import { authClient, authFetch } from '../../lib/apiClient';
+import { authClient, authFetch, getApiUrl } from '../../lib/apiClient';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import PhoneInput from '../../components/PhoneInput';
 import PhoneVerificationModal from '../../components/PhoneVerificationModal';
@@ -235,9 +235,10 @@ export default function ProfilePage() {
 
     try {
       const fullPhone = `+998${editPhoneDigits}`;
-      const res = await fetch('/api/auth/check-phone-exists', {
+      const res = await fetch(getApiUrl('/api/auth/check-phone-exists'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ phoneNumber: fullPhone }),
       });
 

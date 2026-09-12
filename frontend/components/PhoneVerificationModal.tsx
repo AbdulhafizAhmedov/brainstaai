@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../context/AuthProvider';
 import PhoneInput, { formatPhoneDigits } from './PhoneInput';
+import { getApiUrl } from '../lib/apiClient';
 
 interface Props {
   isOpen: boolean;
@@ -109,9 +110,10 @@ export default function PhoneVerificationModal({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/auth/initiate-phone-auth', {
+      const res = await fetch(getApiUrl('/api/auth/initiate-phone-auth'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ phoneNumber: fullNumber }),
       });
 
@@ -141,9 +143,10 @@ export default function PhoneVerificationModal({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/auth/initiate-phone-auth', {
+      const res = await fetch(getApiUrl('/api/auth/initiate-phone-auth'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ phoneNumber: getFullPhoneNumber() }),
       });
 
@@ -224,9 +227,10 @@ export default function PhoneVerificationModal({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/auth/verify-phone-otp', {
+      const res = await fetch(getApiUrl('/api/auth/verify-phone-otp'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           sessionId: sessionId || undefined,
           phoneNumber: getFullPhoneNumber(),
@@ -283,12 +287,13 @@ export default function PhoneVerificationModal({
 
     try {
       if (userName.trim()) {
-        await fetch('/api/user/profile', {
+        await fetch(getApiUrl('/api/user/profile'), {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${pendingAuthData.accessToken}`,
           },
+          credentials: 'include',
           body: JSON.stringify({ name: userName.trim() }),
         });
       }
