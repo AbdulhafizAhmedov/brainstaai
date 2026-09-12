@@ -8,6 +8,29 @@ export function getApiUrl(path: string): string {
   return BACKEND_URL ? `${BACKEND_URL}${cleanPath}` : cleanPath;
 }
 
+export async function safeJson<T = any>(res: Response): Promise<T> {
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    try {
+      return await res.json();
+    } catch {
+      // ignore and fallback
+    }
+  }
+  const text = await res.text().catch(() => '');
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new Error("API server topilmadi (404 Not Found). Vercel sozlamalarida NEXT_PUBLIC_API_URL to'g'ri ko'rsatilganligini tekshiring.");
+    }
+    throw new Error(`Server xatosi (${res.status}): ${text.slice(0, 100) || 'Noma\'lum xatolik'}`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {} as T;
+  }
+}
+
 const ACCESS_TOKEN_KEY = 'token';
 const USER_KEY = 'user';
 

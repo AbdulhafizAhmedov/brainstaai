@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthProvider';
 import PhoneInput from '../../components/PhoneInput';
 import OtpCardView from '../../components/OtpCardView';
 import AppleHello from '../../components/AppleHello';
-import { getApiUrl } from '../../lib/apiClient';
+import { getApiUrl, safeJson } from '../../lib/apiClient';
 
 export default function LoginPage() {
   // Mode toggle: 'phone' (default) or 'email'
@@ -45,8 +45,8 @@ export default function LoginPage() {
         body: JSON.stringify({ phoneNumber: fullPhone }),
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Xatolik yuz berdi.');
+      const data = await safeJson(res);
+      if (!res.ok) throw new Error(data?.error || 'Xatolik yuz berdi.');
 
       if (data.sessionId) {
         setSessionId(data.sessionId);
@@ -79,10 +79,10 @@ export default function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
 
-      const data = await res.json();
+      const data = await safeJson(res);
 
       if (!res.ok) {
-        throw new Error(data.error || 'Tizimga kirishda xatolik yuz berdi');
+        throw new Error(data?.error || 'Tizimga kirishda xatolik yuz berdi');
       }
 
       login(data.accessToken, data.user);
@@ -114,8 +114,8 @@ export default function LoginPage() {
                 credentials: 'include',
                 body: JSON.stringify({ idToken: response.credential }),
               });
-              const data = await res.json();
-              if (!res.ok) throw new Error(data.error || 'Google orqali kirishda xatolik yuz berdi');
+              const data = await safeJson(res);
+              if (!res.ok) throw new Error(data?.error || 'Google orqali kirishda xatolik yuz berdi');
               login(data.accessToken, data.user);
               window.location.href = '/';
             } catch (err: any) {

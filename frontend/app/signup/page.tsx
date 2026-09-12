@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthProvider';
 import PhoneInput from '../../components/PhoneInput';
 import OtpCardView from '../../components/OtpCardView';
 import AppleHello from '../../components/AppleHello';
-import { getApiUrl } from '../../lib/apiClient';
+import { getApiUrl, safeJson } from '../../lib/apiClient';
 
 export default function SignupPage() {
   // Mode toggle: 'phone' (default) or 'email'
@@ -48,8 +48,8 @@ export default function SignupPage() {
         body: JSON.stringify({ phoneNumber: fullPhone }),
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Xatolik yuz berdi.');
+      const data = await safeJson(res);
+      if (!res.ok) throw new Error(data?.error || 'Xatolik yuz berdi.');
 
       if (data.sessionId) {
         setSessionId(data.sessionId);
@@ -94,10 +94,10 @@ export default function SignupPage() {
         body: JSON.stringify({ name, email, password }),
       });
 
-      const data = await res.json();
+      const data = await safeJson(res);
 
       if (!res.ok) {
-        throw new Error(data.error || "Ro'yxatdan o'tishda xatolik yuz berdi");
+        throw new Error(data?.error || "Ro'yxatdan o'tishda xatolik yuz berdi");
       }
 
       login(data.accessToken, data.user);
@@ -129,8 +129,8 @@ export default function SignupPage() {
                 credentials: 'include',
                 body: JSON.stringify({ idToken: response.credential }),
               });
-              const data = await res.json();
-              if (!res.ok) throw new Error(data.error || "Google orqali ro'yxatdan o'tishda xatolik yuz berdi");
+              const data = await safeJson(res);
+              if (!res.ok) throw new Error(data?.error || "Google orqali ro'yxatdan o'tishda xatolik yuz berdi");
               login(data.accessToken, data.user);
               window.location.href = '/';
             } catch (err: any) {

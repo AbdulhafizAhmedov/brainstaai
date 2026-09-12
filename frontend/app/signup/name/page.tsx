@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ThemeToggle } from '../../../components/ThemeToggle';
 import { useAuth } from '../../../context/AuthProvider';
 import { formatPhoneDigits } from '../../../components/PhoneInput';
-import { getApiUrl } from '../../../lib/apiClient';
+import { getApiUrl, safeJson } from '../../../lib/apiClient';
 
 export default function SignupNamePage() {
   const router = useRouter();
@@ -83,7 +83,7 @@ export default function SignupNamePage() {
         }),
       });
 
-      const data = await res.json();
+      const data = await safeJson(res);
 
       if (!res.ok) {
         if (res.status === 403) {
@@ -91,7 +91,7 @@ export default function SignupNamePage() {
             sessionStorage.removeItem('signupSessionId');
             sessionStorage.removeItem('signupPhone');
           }
-          setError(data.error || "Sessiya muddati tugagan. Qaytadan ro'yxatdan o'ting.");
+          setError(data?.error || "Sessiya muddati tugagan. Qaytadan ro'yxatdan o'ting.");
           setTimeout(() => {
             router.replace('/login');
           }, 2000);
@@ -99,11 +99,11 @@ export default function SignupNamePage() {
         }
 
         if (res.status === 409) {
-          setError(data.error || "Ushbu telefon raqami allaqachon ro'yxatdan o'tgan.");
+          setError(data?.error || "Ushbu telefon raqami allaqachon ro'yxatdan o'tgan.");
           return;
         }
 
-        throw new Error(data.error || "Ro'yxatdan o'tishda xatolik yuz berdi.");
+        throw new Error(data?.error || "Ro'yxatdan o'tishda xatolik yuz berdi.");
       }
 
       // Cleanup session storage

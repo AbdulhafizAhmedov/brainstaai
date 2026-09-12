@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../context/AuthProvider';
 import PhoneInput, { formatPhoneDigits } from './PhoneInput';
-import { getApiUrl } from '../lib/apiClient';
+import { getApiUrl, safeJson } from '../lib/apiClient';
 
 interface Props {
   isOpen: boolean;
@@ -105,7 +105,7 @@ export default function PhoneVerificationModal({
       return;
     }
 
-    const fullNumber = getFullPhoneNumber();
+      const fullNumber = getFullPhoneNumber();
     setError('');
     setLoading(true);
 
@@ -117,8 +117,8 @@ export default function PhoneVerificationModal({
         body: JSON.stringify({ phoneNumber: fullNumber }),
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Xatolik yuz berdi.');
+      const data = await safeJson(res);
+      if (!res.ok) throw new Error(data?.error || 'Xatolik yuz berdi.');
 
       setTelegramLink(data.telegramLink);
       setSessionId(data.sessionId);
@@ -150,8 +150,8 @@ export default function PhoneVerificationModal({
         body: JSON.stringify({ phoneNumber: getFullPhoneNumber() }),
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Xatolik yuz berdi.');
+      const data = await safeJson(res);
+      if (!res.ok) throw new Error(data?.error || 'Xatolik yuz berdi.');
 
       setTelegramLink(data.telegramLink);
       setSessionId(data.sessionId);
@@ -238,14 +238,14 @@ export default function PhoneVerificationModal({
         }),
       });
 
-      const data = await res.json();
+      const data = await safeJson(res);
       if (!res.ok) {
         if (res.status === 409) {
           setError("Ushbu telefon raqami allaqachon boshqa hisobga biriktirilgan.");
         } else if (res.status === 410 || res.status === 403) {
-          setError(data.error || "Seans muddati tugadi. Qaytadan urinib ko'ring.");
+          setError(data?.error || "Seans muddati tugadi. Qaytadan urinib ko'ring.");
         } else {
-          throw new Error(data.error || 'Tasdiqlashda xatolik.');
+          throw new Error(data?.error || 'Tasdiqlashda xatolik.');
         }
         return;
       }
