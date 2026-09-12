@@ -574,7 +574,7 @@ JSON formatda qaytar:
   }
 });
 
-app.get('/api/notifications/vapid-public-key', (_req, res) =>
+app.get('/path', (_req: Request, res: Response) =>
   res.json({ publicKey: env.VAPID_PUBLIC_KEY })
 );
 
