@@ -4,6 +4,7 @@ import { prisma } from '../server.js';
 import { env } from '../config/env.js';
 import { redis, isRedisAvailable } from '../redis.js';
 import { withDbRetry } from './dbUtils.js';
+import { encryptText } from '../utils/cryptoUtils.js';
 
 let bot: Telegraf | null = null;
 const TELEGRAM_SESSION_TTL_SECONDS = 10 * 60; // 10 minutes
@@ -190,29 +191,145 @@ export function startTelegramBot() {
   bot.action(/^resolve_(.+)$/, async (ctx) => {
     try {
       const ticketId = ctx.match[1];
+      const ticket = await withDbRetry(() =>
+        prisma.supportTicket.findFirst({
+          where: {
+            OR: [
+              { id: ticketId },
+              { id: { startsWith: ticketId } },
+            ],
+          },
+        })
+      );
+
+      if (!ticket) {
+        return await ctx.answerCbQuery('Murojaat topilmadi.', { show_alert: true });
+      }
+
       await withDbRetry(() =>
         prisma.supportTicket.update({
-          where: { id: ticketId },
+          where: { id: ticket.id },
           data: { status: 'RESOLVED' },
         })
       );
 
+      // Create notification for user if registered
+      if (ticket.userId) {
+        await withDbRetry(() =>
+          prisma.notification.create({
+            data: {
+              userId: ticket.userId!,
+              title: 'Murojaatingiz hal qilindi ✅',
+              message: `"${ticket.subject}" mavzusidagi murojaatingiz admin tomonidan hal qilindi.`,
+              type: 'TICKET_RESOLVED',
+              ticketId: ticket.id,
+            },
+          })
+        );
+      }
+
       await ctx.answerCbQuery('Murojaat hal qilindi deb belgilandi! ✅');
 
-      const originalText = ctx.callbackQuery?.message && 'text' in ctx.callbackQuery.message
-        ? ctx.callbackQuery.message.text
-        : '';
+      const originalText =
+        ctx.callbackQuery?.message && 'text' in ctx.callbackQuery.message
+          ? ctx.callbackQuery.message.text
+          : '';
 
       const updatedText = originalText
-        ? `${originalText}\n\n✅ <b>HOLATI: HAL QILINDI</b> (by @${ctx.from?.username || ctx.from?.first_name || 'Admin'})`
+        ? `${originalText}\n\n✅ <b>HAL QILINDI (Status: Resolved)</b> (by @${ctx.from?.username || ctx.from?.first_name || 'Admin'})`
         : '✅ <b>Ushbu murojaat hal qilindi.</b>';
 
       await ctx.editMessageText(updatedText, {
         parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: [] },
       });
     } catch (err: any) {
       console.error('Resolve ticket error:', err);
-      await ctx.answerCbQuery('Xatolik yuz berdi yoki murojaat topilmadi.', { show_alert: true });
+      await ctx.answerCbQuery('Xatolik yuz berdi.', { show_alert: true });
+    }
+  });
+
+  // Handle Admin reply via Telegram reply_to_message
+  bot.on('message', async (ctx, next) => {
+    try {
+      const msg = ctx.message;
+      if (!msg || !('reply_to_message' in msg) || !msg.reply_to_message) {
+        return next();
+      }
+
+      const replyTo = msg.reply_to_message;
+      const repliedText = ('text' in replyTo ? replyTo.text : '') || ('caption' in replyTo ? (replyTo as any).caption : '') || '';
+
+      // Match Ticket ID: #12345678 or Ticket ID: uuid
+      const match =
+        repliedText.match(/Ticket ID:\s*([a-f0-9\-]{8,36})/i) ||
+        repliedText.match(/#([a-f0-9\-]{8,36})/i);
+
+      if (!match) {
+        return next();
+      }
+
+      const ticketIdentifier = match[1];
+      const ticket = await withDbRetry(() =>
+        prisma.supportTicket.findFirst({
+          where: {
+            OR: [
+              { id: ticketIdentifier },
+              { id: { startsWith: ticketIdentifier } },
+            ],
+          },
+          include: { user: true },
+        })
+      );
+
+      if (!ticket) {
+        return next();
+      }
+
+      const adminReplyText = 'text' in msg ? msg.text : '';
+      if (!adminReplyText || !adminReplyText.trim()) {
+        return next();
+      }
+
+      const trimmedReply = adminReplyText.trim();
+      const encryptedContent = encryptText(trimmedReply);
+
+      // Save admin reply in DB
+      await withDbRetry(() =>
+        prisma.ticketMessage.create({
+          data: {
+            ticketId: ticket.id,
+            senderType: 'ADMIN',
+            content: encryptedContent,
+          },
+        })
+      );
+
+      // Create unread notification for user
+      if (ticket.userId) {
+        await withDbRetry(() =>
+          prisma.notification.create({
+            data: {
+              userId: ticket.userId!,
+              title: 'Admin javob berdi 💬',
+              message: trimmedReply.length > 100 ? `${trimmedReply.slice(0, 97)}...` : trimmedReply,
+              type: 'SUPPORT_REPLY',
+              ticketId: ticket.id,
+            },
+          })
+        );
+      }
+
+      await ctx.reply(
+        `✅ <b>Javob foydalanuvchiga yuborildi!</b>\n📌 Murojaat: <code>#${ticket.id.slice(0, 8)}</code>\n👤 Foydalanuvchi: ${ticket.user?.name || ticket.user?.email || 'Foydalanuvchi'}`,
+        {
+          parse_mode: 'HTML',
+          reply_parameters: { message_id: msg.message_id },
+        } as any
+      );
+    } catch (err: any) {
+      console.error('[Telegram] Admin reply handler error:', err);
+      return next();
     }
   });
 

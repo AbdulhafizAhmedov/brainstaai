@@ -17,7 +17,9 @@ import { authenticateToken, optionalAuth, register, login, refresh, logout, inva
 import { withDbRetry } from './services/dbUtils.js';
 import { GoogleGenAI } from '@google/genai';
 import { env, isProduction } from './config/env.js';
-import { initiatePhoneAuth, verifyPhoneOtp, completeSignup, googleAuth, checkPhoneExists, submitSupportTicket } from './controllers/authController.js';
+import { initiatePhoneAuth, verifyPhoneOtp, completeSignup, googleAuth, checkPhoneExists } from './controllers/authController.js';
+import { submitSupportTicket, getUserTickets, getTicketMessages, sendTicketMessage } from './controllers/supportController.js';
+import { getNotifications, markNotificationAsRead, markAllNotificationsAsRead, deleteNotification } from './controllers/notificationController.js';
 import { startTelegramBot } from './services/telegramBot.js';
 import { initRedis } from './redis.js';
 import { generalLimiter, authLimiter, aiLimiter, supportTicketLimiter } from './middleware/rateLimiter.js';
@@ -53,7 +55,18 @@ app.post('/api/auth/initiate-phone-auth', authLimiter, initiatePhoneAuth);
 app.post('/api/auth/verify-phone-otp', authLimiter, verifyPhoneOtp);
 app.post('/api/auth/complete-signup', authLimiter, completeSignup);
 app.post('/api/auth/google', authLimiter, googleAuth);
+
+// Support Ticket Management
 app.post('/api/support/submit', optionalAuth, supportTicketLimiter, submitSupportTicket);
+app.get('/api/support/tickets', authenticateToken, getUserTickets);
+app.get('/api/support/tickets/:id/messages', authenticateToken, getTicketMessages);
+app.post('/api/support/tickets/:id/messages', authenticateToken, supportTicketLimiter, sendTicketMessage);
+
+// Notifications Management
+app.get('/api/notifications', authenticateToken, getNotifications);
+app.put('/api/notifications/read-all', authenticateToken, markAllNotificationsAsRead);
+app.put('/api/notifications/:id/read', authenticateToken, markNotificationAsRead);
+app.delete('/api/notifications/:id', authenticateToken, deleteNotification);
 
 app.get('/api/user/profile', authenticateToken, async (req: any, res: any) => {
   try {

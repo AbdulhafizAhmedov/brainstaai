@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ThemeToggle } from '../components/ThemeToggle';
+import SupportChatModal from '../components/SupportChatModal';
 import { authClient, authFetch } from '../lib/apiClient';
 import { useAuth } from '../context/AuthProvider';
 
@@ -44,6 +45,12 @@ export default function HomePage() {
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [notifPermission, setNotifPermission] = useState<string>('default');
   const [isSubscribingNotif, setIsSubscribingNotif] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [loadingNotifs, setLoadingNotifs] = useState(false);
+  const [notifTab, setNotifTab] = useState<'notifications' | 'due'>('notifications');
+  const [supportChatTicketId, setSupportChatTicketId] = useState<string | null>(null);
+  const [isSupportChatOpen, setIsSupportChatOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
   // Mobil AI menusi
@@ -154,6 +161,60 @@ export default function HomePage() {
       document.removeEventListener('touchstart', handleClickOutside);
     };
   }, [isNotifOpen]);
+
+  const fetchNotifications = async () => {
+    if (!isLoggedIn) return;
+    setLoadingNotifs(true);
+    try {
+      const res = await authFetch('/api/notifications');
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(data.notifications || []);
+        setUnreadNotifCount(data.unreadCount || 0);
+      }
+    } catch (e) {
+      console.error('Bildirishnomalarni yuklashda xatolik:', e);
+    } finally {
+      setLoadingNotifs(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isLoggedIn) {
+      fetchNotifications();
+      const interval = setInterval(fetchNotifications, 20000);
+      return () => clearInterval(interval);
+    }
+  }, [isLoggedIn]);
+
+  const handleMarkAllNotifsRead = async () => {
+    try {
+      await authFetch('/api/notifications/read-all', { method: 'PUT' });
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadNotifCount(0);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleNotificationClick = async (notif: any) => {
+    if (!notif.isRead) {
+      authFetch(`/api/notifications/${notif.id}/read`, { method: 'PUT' }).catch(() => {});
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n))
+      );
+      setUnreadNotifCount((prev) => Math.max(0, prev - 1));
+    }
+
+    const tId = notif.ticketId || notif.ticket?.id;
+    if (tId || notif.type === 'SUPPORT_REPLY' || notif.type === 'TICKET_RESOLVED') {
+      if (tId) {
+        setSupportChatTicketId(tId);
+        setIsSupportChatOpen(true);
+        setIsNotifOpen(false);
+      }
+    }
+  };
 
   const fetchWords = async () => {
     setLoading(true);
@@ -679,15 +740,18 @@ export default function HomePage() {
           {/* Notification Button */}
           <div ref={notifRef} className="relative">
             <button
-              onClick={() => setIsNotifOpen(prev => !prev)}
-              title="Eslatmalar"
+              onClick={() => {
+                setIsNotifOpen((prev) => !prev);
+                if (!isNotifOpen) fetchNotifications();
+              }}
+              title="Bildirishnomalar va Eslatmalar"
               aria-label="Bildirishnomalar"
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-dark-muted hover:bg-slate-100 dark:hover:bg-dark-secondary hover:text-slate-900 dark:hover:text-dark-text transition-all relative border border-slate-200/90 dark:border-dark-border cursor-pointer shadow-soft-sm active:scale-95 bg-white/70 dark:bg-dark-surface/70"
             >
               <i className="fa-solid fa-bell text-xs sm:text-sm"></i>
-              {dueWords.length > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-dark-surface animate-pulse">
-                  {dueWords.length > 9 ? '9+' : dueWords.length}
+              {(unreadNotifCount > 0 || dueWords.length > 0) && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-dark-surface animate-pulse">
+                  {unreadNotifCount > 0 ? (unreadNotifCount > 9 ? '9+' : unreadNotifCount) : dueWords.length}
                 </span>
               )}
             </button>
@@ -701,98 +765,219 @@ export default function HomePage() {
                 />
                 <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-auto sm:top-14 sm:right-0 sm:w-96 max-w-sm sm:max-w-none mx-auto sm:mx-0 bg-white dark:bg-dark-surface rounded-3xl shadow-soft-xl border border-slate-200/90 dark:border-dark-border p-0 overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[calc(100vh-5.5rem)] sm:max-h-[85vh]">
                   {/* Header */}
-                  <div className="p-4 border-b border-slate-100 dark:border-dark-border flex items-center justify-between bg-slate-50/80 dark:bg-dark-secondary/80 flex-shrink-0">
-                    <h3 className="font-bold text-slate-900 dark:text-dark-text text-xs sm:text-sm flex items-center gap-2">
-                      <i className="fa-solid fa-bell text-brand-600 dark:text-brand-400"></i> Takrorlash Eslatmalari
-                    </h3>
+                  <div className="p-3.5 sm:p-4 border-b border-slate-100 dark:border-dark-border flex items-center justify-between bg-slate-50/80 dark:bg-dark-secondary/80 flex-shrink-0">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center text-xs">
+                        <i className="fa-solid fa-bell"></i>
+                      </div>
+                      <h3 className="font-bold text-slate-900 dark:text-dark-text text-xs sm:text-sm">
+                        Bildirishnomalar
+                      </h3>
+                      {unreadNotifCount > 0 && (
+                        <span className="px-1.5 py-0.5 text-[9px] font-black bg-brand-600 text-white rounded-full">
+                          {unreadNotifCount}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {unreadNotifCount > 0 && notifTab === 'notifications' && (
+                        <button
+                          onClick={handleMarkAllNotifsRead}
+                          className="text-[10px] font-bold text-brand-600 dark:text-brand-400 hover:underline px-2 py-1 rounded-lg hover:bg-brand-50 dark:hover:bg-brand-950/40 transition cursor-pointer"
+                        >
+                          Barchasi o'qildi
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setIsNotifOpen(false)}
+                        aria-label="Yopish"
+                        className="w-7 h-7 rounded-lg text-slate-400 dark:text-dark-muted hover:text-rose-500 hover:bg-slate-200/60 dark:hover:bg-dark-border flex items-center justify-center transition cursor-pointer"
+                      >
+                        <i className="fa-solid fa-xmark text-sm"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Segmented Tab Switcher */}
+                  <div className="p-2 border-b border-slate-100 dark:border-dark-border bg-white dark:bg-dark-surface flex gap-1 flex-shrink-0">
                     <button
-                      onClick={() => setIsNotifOpen(false)}
-                      aria-label="Yopish"
-                      className="w-7 h-7 rounded-lg text-slate-400 dark:text-dark-muted hover:text-rose-500 hover:bg-slate-200/60 dark:hover:bg-dark-border flex items-center justify-center transition cursor-pointer"
+                      onClick={() => setNotifTab('notifications')}
+                      className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                        notifTab === 'notifications'
+                          ? 'bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 border border-brand-200/60 dark:border-brand-800/40 shadow-soft-xs'
+                          : 'text-slate-500 dark:text-dark-muted hover:bg-slate-50 dark:hover:bg-dark-secondary'
+                      }`}
                     >
-                      <i className="fa-solid fa-xmark text-sm"></i>
+                      <i className="fa-solid fa-envelope-open-text text-[11px]"></i>
+                      <span>Xabarlar</span>
+                      {unreadNotifCount > 0 && (
+                        <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => setNotifTab('due')}
+                      className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                        notifTab === 'due'
+                          ? 'bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 border border-brand-200/60 dark:border-brand-800/40 shadow-soft-xs'
+                          : 'text-slate-500 dark:text-dark-muted hover:bg-slate-50 dark:hover:bg-dark-secondary'
+                      }`}
+                    >
+                      <i className="fa-solid fa-fire text-[11px]"></i>
+                      <span>Takrorlash</span>
+                      {dueWords.length > 0 && (
+                        <span className="px-1.5 py-0.2 bg-amber-500 text-white rounded-full text-[9px] font-black">
+                          {dueWords.length}
+                        </span>
+                      )}
                     </button>
                   </div>
 
                   {/* Body Content */}
-                  <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
-                    {/* Web Push Notification Row */}
-                    <div className="flex items-center justify-between gap-2 p-3 bg-slate-50 dark:bg-dark-secondary rounded-2xl border border-slate-100 dark:border-dark-border">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center text-xs flex-shrink-0">
-                          <i className="fa-solid fa-satellite-dish"></i>
-                        </div>
-                        <span className="text-xs font-bold text-slate-800 dark:text-dark-text truncate">Web Push Eslatma</span>
-                      </div>
-                      <button
-                        onClick={handleEnableNotification}
-                        disabled={isSubscribingNotif || notifPermission === 'granted'}
-                        className={`text-[11px] font-bold px-3 py-1.5 rounded-xl border transition-all cursor-pointer flex-shrink-0 active:scale-95 ${
-                          notifPermission === 'granted'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                            : 'bg-brand-600 text-white border-brand-600 hover:bg-brand-700 shadow-soft-sm'
-                        }`}
-                      >
-                        <i className={`fa-solid ${notifPermission === 'granted' ? 'fa-check' : 'fa-bell'} mr-1`}></i>
-                        {notifPermission === 'granted' ? 'Yoqilgan' : isSubscribingNotif ? 'Ulanmoqda...' : 'Yoqish'}
-                      </button>
-                    </div>
-
-                    {/* Due Words State */}
-                    {dueWords.length > 0 ? (
-                      <div className="space-y-3">
-                        <div className="p-3.5 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 rounded-2xl flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center text-base flex-shrink-0 shadow-soft-sm">
-                            <i className="fa-solid fa-fire"></i>
+                  <div className="p-3 sm:p-4 space-y-3 overflow-y-auto flex-1">
+                    {notifTab === 'notifications' ? (
+                      <div>
+                        {loadingNotifs ? (
+                          <div className="py-8 flex flex-col items-center justify-center text-slate-400 dark:text-dark-muted gap-2">
+                            <i className="fa-solid fa-circle-notch fa-spin text-xl text-brand-600"></i>
+                            <span className="text-xs">Yuklanmoqda...</span>
                           </div>
-                          <div className="min-w-0 flex-1">
-                            <h4 className="font-bold text-slate-900 dark:text-amber-200 text-xs sm:text-sm truncate">
-                              {dueWords.length} ta so'zni takrorlash vaqti!
-                            </h4>
-                            <p className="text-[11px] text-slate-500 dark:text-amber-300/70 font-medium">Bugungi oraliqli takrorlash jadvali bo'yicha.</p>
-                          </div>
-                        </div>
-
-                        <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-dark-border pr-1">
-                          {dueWords.slice(0, 6).map(w => (
-                            <div key={w.id} className="py-2.5 flex items-center justify-between text-xs gap-2">
-                              <span className="font-bold text-slate-800 dark:text-dark-text truncate">{w.word}</span>
-                              <span className="text-slate-500 dark:text-dark-muted truncate text-[11px] font-medium">{w.meaning}</span>
+                        ) : notifications.length === 0 ? (
+                          <div className="py-8 text-center space-y-2">
+                            <div className="w-12 h-12 bg-slate-50 dark:bg-dark-secondary text-slate-400 dark:text-dark-muted rounded-2xl flex items-center justify-center mx-auto text-xl mb-2">
+                              <i className="fa-regular fa-bell-slash"></i>
                             </div>
-                          ))}
-                        </div>
-
-                        <button
-                          onClick={() => {
-                            setActiveTab('repetition');
-                            setIsNotifOpen(false);
-                          }}
-                          className="w-full py-3 bg-gradient-to-r from-brand-600 to-violet-600 hover:from-brand-700 hover:to-violet-700 text-white rounded-2xl text-xs font-bold shadow-soft-md transition flex items-center justify-center gap-2 cursor-pointer active:scale-95"
-                        >
-                          <i className="fa-solid fa-arrows-rotate"></i>
-                          <span>Takrorlash bo'limiga o'tish</span>
-                        </button>
+                            <p className="font-bold text-slate-800 dark:text-dark-text text-xs sm:text-sm">Yangi bildirishnomalar yo'q</p>
+                            <p className="text-[11px] text-slate-400 dark:text-dark-muted max-w-xs mx-auto">Admin javoblari va muhim tizim yangiliklari shu yerda ko'rinadi.</p>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            {notifications.map((notif) => {
+                              const isSupport = notif.type === 'SUPPORT_REPLY' || notif.type === 'TICKET_RESOLVED' || !!notif.ticketId;
+                              return (
+                                <div
+                                  key={notif.id}
+                                  onClick={() => handleNotificationClick(notif)}
+                                  className={`p-3 rounded-2xl border transition-all cursor-pointer relative ${
+                                    !notif.isRead
+                                      ? 'bg-brand-50/40 dark:bg-brand-950/20 border-brand-200/80 dark:border-brand-800/60 shadow-soft-xs hover:border-brand-400'
+                                      : 'bg-white dark:bg-dark-secondary/50 border-slate-100 dark:border-dark-border hover:bg-slate-50 dark:hover:bg-dark-secondary'
+                                  }`}
+                                >
+                                  <div className="flex items-start gap-3">
+                                    <div
+                                      className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs flex-shrink-0 ${
+                                        notif.type === 'TICKET_RESOLVED'
+                                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
+                                          : isSupport
+                                          ? 'bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400'
+                                          : 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
+                                      }`}
+                                    >
+                                      <i
+                                        className={`fa-solid ${
+                                          notif.type === 'TICKET_RESOLVED'
+                                            ? 'fa-circle-check'
+                                            : isSupport
+                                            ? 'fa-comments'
+                                            : 'fa-bell'
+                                        }`}
+                                      ></i>
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-1">
+                                        <h4 className="text-xs font-bold text-slate-900 dark:text-dark-text truncate">
+                                          {notif.title}
+                                        </h4>
+                                        {!notif.isRead && (
+                                          <span className="w-2 h-2 rounded-full bg-brand-600 flex-shrink-0 animate-pulse"></span>
+                                        )}
+                                      </div>
+                                      <p className="text-[11px] text-slate-600 dark:text-dark-muted mt-0.5 line-clamp-2">
+                                        {notif.message}
+                                      </p>
+                                      {isSupport && (
+                                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-brand-600 dark:text-brand-400 mt-1.5 hover:underline">
+                                          <i className="fa-solid fa-up-right-from-square text-[9px]"></i> Chatni ochish
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     ) : (
-                      <div className="py-6 text-center space-y-2">
-                        <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-2xl flex items-center justify-center mx-auto text-xl mb-2">
-                          <i className="fa-solid fa-circle-check"></i>
+                      <div className="space-y-4">
+                        {/* Web Push Notification Row */}
+                        <div className="flex items-center justify-between gap-2 p-3 bg-slate-50 dark:bg-dark-secondary rounded-2xl border border-slate-100 dark:border-dark-border">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center text-xs flex-shrink-0">
+                              <i className="fa-solid fa-satellite-dish"></i>
+                            </div>
+                            <span className="text-xs font-bold text-slate-800 dark:text-dark-text truncate">Web Push Eslatma</span>
+                          </div>
+                          <button
+                            onClick={handleEnableNotification}
+                            disabled={isSubscribingNotif || notifPermission === 'granted'}
+                            className={`text-[11px] font-bold px-3 py-1.5 rounded-xl border transition-all cursor-pointer flex-shrink-0 active:scale-95 ${
+                              notifPermission === 'granted'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                                : 'bg-brand-600 text-white border-brand-600 hover:bg-brand-700 shadow-soft-sm'
+                            }`}
+                          >
+                            <i className={`fa-solid ${notifPermission === 'granted' ? 'fa-check' : 'fa-bell'} mr-1`}></i>
+                            {notifPermission === 'granted' ? 'Yoqilgan' : isSubscribingNotif ? 'Ulanmoqda...' : 'Yoqish'}
+                          </button>
                         </div>
-                        <p className="font-bold text-slate-800 dark:text-dark-text text-sm">Barcha so'zlar takrorlandi!</p>
-                        <p className="text-xs text-slate-400 dark:text-dark-muted max-w-xs mx-auto">Bugungi jadval bo'yicha boshqa kechikkan so'z yo'q.</p>
+
+                        {/* Due Words State */}
+                        {dueWords.length > 0 ? (
+                          <div className="space-y-3">
+                            <div className="p-3.5 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 rounded-2xl flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center text-base flex-shrink-0 shadow-soft-sm">
+                                <i className="fa-solid fa-fire"></i>
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <h4 className="font-bold text-slate-900 dark:text-amber-200 text-xs sm:text-sm truncate">
+                                  {dueWords.length} ta so'zni takrorlash vaqti!
+                                </h4>
+                                <p className="text-[11px] text-slate-500 dark:text-amber-300/70 font-medium">Bugungi oraliqli takrorlash jadvali bo'yicha.</p>
+                              </div>
+                            </div>
+
+                            <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-dark-border pr-1">
+                              {dueWords.slice(0, 6).map((w) => (
+                                <div key={w.id} className="py-2.5 flex items-center justify-between text-xs gap-2">
+                                  <span className="font-bold text-slate-800 dark:text-dark-text truncate">{w.word}</span>
+                                  <span className="text-slate-500 dark:text-dark-muted truncate text-[11px] font-medium">{w.meaning}</span>
+                                </div>
+                              ))}
+                            </div>
+
+                            <button
+                              onClick={() => {
+                                setActiveTab('repetition');
+                                setIsNotifOpen(false);
+                              }}
+                              className="w-full py-3 bg-gradient-to-r from-brand-600 to-violet-600 hover:from-brand-700 hover:to-violet-700 text-white rounded-2xl text-xs font-bold shadow-soft-md transition flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+                            >
+                              <i className="fa-solid fa-arrows-rotate"></i>
+                              <span>Takrorlash bo'limiga o'tish</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="py-6 text-center space-y-2">
+                            <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-2xl flex items-center justify-center mx-auto text-xl mb-2">
+                              <i className="fa-solid fa-circle-check"></i>
+                            </div>
+                            <p className="font-bold text-slate-800 dark:text-dark-text text-sm">Barcha so'zlar takrorlandi!</p>
+                            <p className="text-xs text-slate-400 dark:text-dark-muted max-w-xs mx-auto">Bugungi jadval bo'yicha boshqa kechikkan so'z yo'q.</p>
+                          </div>
+                        )}
                       </div>
                     )}
-
-                    {/* Footer test */}
-                    <div className="pt-2.5 border-t border-slate-100 dark:border-dark-border flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400 dark:text-dark-muted">Tizimni sinash:</span>
-                      <button
-                        onClick={handleSendTestNotification}
-                        className="font-bold text-brand-600 dark:text-brand-400 hover:underline inline-flex items-center gap-1.5 cursor-pointer py-1 px-2 rounded-lg hover:bg-brand-50 dark:hover:bg-brand-950/40"
-                      >
-                        <i className="fa-solid fa-paper-plane text-[10px]"></i> Test eslatma
-                      </button>
-                    </div>
                   </div>
                 </div>
               </>
@@ -2453,6 +2638,17 @@ export default function HomePage() {
           </div>
         </div>
       )}
+
+      {/* Support Chat Modal */}
+      <SupportChatModal
+        isOpen={isSupportChatOpen}
+        ticketId={supportChatTicketId}
+        onClose={() => {
+          setIsSupportChatOpen(false);
+          setSupportChatTicketId(null);
+        }}
+        onTicketStatusChange={fetchNotifications}
+      />
     </div>
   );
 }

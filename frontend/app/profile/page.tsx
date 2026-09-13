@@ -7,6 +7,7 @@ import { authClient, authFetch, getApiUrl } from '../../lib/apiClient';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import PhoneInput from '../../components/PhoneInput';
 import PhoneVerificationModal from '../../components/PhoneVerificationModal';
+import SupportChatModal from '../../components/SupportChatModal';
 import packageInfo from '../../package.json';
 
 type FontSize = 'small' | 'medium' | 'large';
@@ -42,6 +43,15 @@ export default function ProfilePage() {
   const [customAvatarUrl, setCustomAvatarUrl] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
+  // Contact & Support tickets state
+  const [contactSubject, setContactSubject] = useState('');
+  const [contactMessage, setContactMessage] = useState('');
+  const [contactSent, setContactSent] = useState(false);
+  const [userTickets, setUserTickets] = useState<any[]>([]);
+  const [loadingTickets, setLoadingTickets] = useState(false);
+  const [selectedChatTicketId, setSelectedChatTicketId] = useState<string | null>(null);
+  const [isChatModalOpen, setIsChatModalOpen] = useState(false);
+
   // Password setup state for Telegram/Phone accounts without email/password
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -57,11 +67,6 @@ export default function ProfilePage() {
   const [fontScale, setFontScale] = useState<number>(1.0);
   const [appFont, setAppFont] = useState<AppFont>('jakarta');
   const [animationsEnabled, setAnimationsEnabled] = useState(true);
-
-  // Contact form state
-  const [contactSubject, setContactSubject] = useState('');
-  const [contactMessage, setContactMessage] = useState('');
-  const [contactSent, setContactSent] = useState(false);
 
   // Confirmation dialogs
   const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false);
@@ -156,6 +161,21 @@ export default function ProfilePage() {
   };
 
   // Navigation handlers
+  const fetchUserTickets = async () => {
+    setLoadingTickets(true);
+    try {
+      const res = await authFetch('/api/support/tickets');
+      if (res.ok) {
+        const data = await res.json();
+        setUserTickets(data.tickets || []);
+      }
+    } catch (e) {
+      console.error('Error fetching tickets:', e);
+    } finally {
+      setLoadingTickets(false);
+    }
+  };
+
   const navigateToSection = (section: ActiveView) => {
     if (section === 'profile') {
       setEditName(profileName || user?.name || '');
@@ -166,6 +186,9 @@ export default function ProfilePage() {
       setConfirmPassword('');
       setShowPassword(false);
       setShowConfirmPassword(false);
+    }
+    if (section === 'contact') {
+      fetchUserTickets();
     }
     setCurrentView(section);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -377,7 +400,11 @@ export default function ProfilePage() {
       setContactSubject('');
       setContactMessage('');
       showToast("Murojaatingiz qabul qilindi! Tez orada ko'rib chiqamiz ✨");
-      setCurrentView('menu');
+      fetchUserTickets();
+      if (data.ticket?.id) {
+        setSelectedChatTicketId(data.ticket.id);
+        setIsChatModalOpen(true);
+      }
     } catch (err: any) {
       showToast(err.message || 'Xabarni yuborishda xatolik yuz berdi', 'error');
     } finally {
@@ -1101,6 +1128,65 @@ export default function ProfilePage() {
                 </div>
               </form>
             </div>
+
+            {/* Past Support Tickets Section */}
+            {userTickets.length > 0 && (
+              <div className="bg-white dark:bg-dark-surface rounded-3xl p-5 sm:p-7 border border-slate-200/80 dark:border-dark-border shadow-soft-md space-y-4">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-dark-border">
+                  <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                    <i className="fa-solid fa-clock-rotate-left text-brand-600 dark:text-brand-400"></i>
+                    <span>Mening Murojaatlarim ({userTickets.length})</span>
+                  </h3>
+                  <button
+                    onClick={fetchUserTickets}
+                    disabled={loadingTickets}
+                    className="text-[11px] font-bold text-brand-600 dark:text-brand-400 hover:underline inline-flex items-center gap-1"
+                  >
+                    <i className={`fa-solid fa-rotate-right text-[10px] ${loadingTickets ? 'fa-spin' : ''}`}></i>
+                    <span>Yangilash</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {userTickets.map((t) => (
+                    <div
+                      key={t.id}
+                      onClick={() => {
+                        setSelectedChatTicketId(t.id);
+                        setIsChatModalOpen(true);
+                      }}
+                      className="p-3.5 rounded-2xl border border-slate-100 dark:border-dark-border bg-slate-50/60 dark:bg-dark-secondary/50 hover:border-brand-300 dark:hover:border-brand-700/60 hover:bg-white dark:hover:bg-dark-secondary transition-all cursor-pointer shadow-soft-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-xs text-slate-900 dark:text-dark-text truncate">
+                              {t.subject}
+                            </span>
+                            <span
+                              className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                                t.status === 'RESOLVED'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800'
+                              }`}
+                            >
+                              {t.status === 'RESOLVED' ? 'Hal qilindi' : 'Ochiq'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-dark-muted mt-1 line-clamp-1">
+                            {t.lastMessage?.content || t.message || 'Xabar yo\'q'}
+                          </p>
+                        </div>
+                        <span className="text-[10px] font-bold text-brand-600 dark:text-brand-400 flex items-center gap-1 flex-shrink-0 mt-0.5">
+                          <span>Chat</span>
+                          <i className="fa-solid fa-chevron-right text-[9px]"></i>
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1244,6 +1330,17 @@ export default function ProfilePage() {
           </div>
         </div>
       )}
+
+      {/* Support Chat Modal */}
+      <SupportChatModal
+        isOpen={isChatModalOpen}
+        ticketId={selectedChatTicketId}
+        onClose={() => {
+          setIsChatModalOpen(false);
+          setSelectedChatTicketId(null);
+        }}
+        onTicketStatusChange={fetchUserTickets}
+      />
     </div>
   );
 }
