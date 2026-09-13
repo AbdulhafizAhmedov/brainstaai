@@ -92,19 +92,31 @@ export async function authFetch(
     credentials: 'include',
   });
 
-  if (res.status === 401 && token) {
-    const refreshed = await refreshAccessToken();
-    if (refreshed) {
-      const newToken = localStorage.getItem(ACCESS_TOKEN_KEY);
-      headers.set('Authorization', `Bearer ${newToken}`);
-      return fetch(fullUrl, {
-        ...options,
-        headers,
-        credentials: 'include',
-      });
+  if (res.status === 401) {
+    if (token) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) {
+        const newToken = localStorage.getItem(ACCESS_TOKEN_KEY);
+        headers.set('Authorization', `Bearer ${newToken}`);
+        const retryRes = await fetch(fullUrl, {
+          ...options,
+          headers,
+          credentials: 'include',
+        });
+        if (retryRes.status !== 401) {
+          return retryRes;
+        }
+      }
     }
 
-    logoutListeners.forEach((fn) => fn());
+    // 401 bo'lganda (foydalanuvchi bazadan o'chirilgan yoki sessiya eskirgan):
+    authClient.logout();
+    if (typeof window !== 'undefined') {
+      const pathname = window.location.pathname;
+      if (pathname !== '/login' && !pathname.startsWith('/signup')) {
+        window.location.href = '/login?expired=true';
+      }
+    }
   }
 
   return res;

@@ -267,7 +267,7 @@ export const authenticateToken = async (req: any, res: any, next: any) => {
   const authHeader = req.headers.authorization;
   const token = authHeader?.startsWith('Bearer ')
     ? authHeader.slice(7)
-    : undefined;
+    : req.cookies?.token || req.cookies?.accessToken;
   if (!token) return res.status(401).json({ error: 'Avval tizimga kiring.' });
 
   try {
@@ -280,8 +280,14 @@ export const authenticateToken = async (req: any, res: any, next: any) => {
       })
     );
 
-    if (!user || user.tokenVersion !== decoded.tokenVersion) {
-      return res.status(401).json({ error: 'Session expired' });
+    if (!user) {
+      return res
+        .status(401)
+        .json({ error: "Foydalanuvchi akkaunti mavjud emas yoki o'chirilgan." });
+    }
+
+    if (user.tokenVersion !== decoded.tokenVersion) {
+      return res.status(401).json({ error: 'Sessiya muddati tugagan. Qaytadan kiring.' });
     }
 
     req.user = decoded;
