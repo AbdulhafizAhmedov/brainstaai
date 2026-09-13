@@ -8,12 +8,12 @@ const nextConfig = {
     '127.0.0.1:3000',
   ],
   async rewrites() {
-    const backendBase = process.env.INTERNAL_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000';
-    const cleanBackend = backendBase.replace(/\/$/, '');
+    let backendBase = process.env.INTERNAL_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000';
+    backendBase = backendBase.replace(/\/:path\*.*$/, '').replace(/\/api\/?$/, '').replace(/\/$/, '');
     return [
       {
         source: '/api/:path*',
-        destination: cleanBackend.endsWith('/api') ? `${cleanBackend}/:path*` : `${cleanBackend}/api/:path*`,
+        destination: `${backendBase}/api/:path*`,
       },
     ];
   },

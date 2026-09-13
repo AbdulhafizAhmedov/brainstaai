@@ -69,10 +69,10 @@ export default function SupportChatModal({
     if (isOpen && ticketId) {
       loadMessages(true);
 
-      // Auto poll new messages every 6 seconds while modal is open
+      // Auto poll new messages every 3 seconds while modal is open
       const interval = setInterval(() => {
         loadMessages(false);
-      }, 6000);
+      }, 3000);
 
       return () => clearInterval(interval);
     } else {

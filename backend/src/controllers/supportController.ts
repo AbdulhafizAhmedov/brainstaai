@@ -117,7 +117,7 @@ export const submitSupportTicket = async (req: any, res: any) => {
             [
               {
                 text: '✅ Hal qilindi',
-                callback_data: `resolve_${ticket.id}`,
+                callback_data: `resolve_ticket_${ticket.id.slice(0, 8)}`,
               },
             ],
           ],
@@ -208,7 +208,20 @@ export const getTicketMessages = async (req: any, res: any) => {
       return res.status(403).json({ error: "Ruxsat berilmagan." });
     }
 
-    const decryptedMessages = ticket.messages.map((m) => ({
+    let rawMessages = ticket.messages;
+    if (rawMessages.length === 0 && ticket.message) {
+      rawMessages = [
+        {
+          id: `initial-${ticket.id}`,
+          ticketId: ticket.id,
+          senderType: 'USER',
+          content: ticket.message,
+          createdAt: ticket.createdAt,
+        } as any,
+      ];
+    }
+
+    const decryptedMessages = rawMessages.map((m) => ({
       id: m.id,
       ticketId: m.ticketId,
       senderType: m.senderType,
@@ -313,7 +326,7 @@ export const sendTicketMessage = async (req: any, res: any) => {
             [
               {
                 text: '✅ Hal qilindi',
-                callback_data: `resolve_${ticket.id}`,
+                callback_data: `resolve_ticket_${ticket.id.slice(0, 8)}`,
               },
             ],
           ],
