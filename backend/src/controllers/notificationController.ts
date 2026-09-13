@@ -5,11 +5,15 @@ import { withDbRetry } from '../services/dbUtils.js';
 export const getNotifications = async (req: any, res: any) => {
   try {
     const userId = req.user.userId;
+    const includeRead = req.query.all === 'true';
 
     const [notifications, unreadCount] = await Promise.all([
       withDbRetry(() =>
         prisma.notification.findMany({
-          where: { userId },
+          where: {
+            userId,
+            ...(includeRead ? {} : { isRead: false }),
+          },
           orderBy: { createdAt: 'desc' },
           take: 50,
           include: {

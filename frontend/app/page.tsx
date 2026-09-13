@@ -190,8 +190,19 @@ export default function HomePage() {
   const handleMarkAllNotifsRead = async () => {
     try {
       await authFetch('/api/notifications/read-all', { method: 'PUT' });
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setNotifications([]);
       setUnreadNotifCount(0);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleDeleteNotification = async (notifId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      authFetch(`/api/notifications/${notifId}`, { method: 'DELETE' }).catch(() => {});
+      setNotifications((prev) => prev.filter((n) => n.id !== notifId));
+      setUnreadNotifCount((prev) => Math.max(0, prev - 1));
     } catch (e) {
       console.error(e);
     }
@@ -200,9 +211,7 @@ export default function HomePage() {
   const handleNotificationClick = async (notif: any) => {
     if (!notif.isRead) {
       authFetch(`/api/notifications/${notif.id}/read`, { method: 'PUT' }).catch(() => {});
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n))
-      );
+      setNotifications((prev) => prev.filter((n) => n.id !== notif.id));
       setUnreadNotifCount((prev) => Math.max(0, prev - 1));
     }
 
@@ -888,9 +897,19 @@ export default function HomePage() {
                                         <h4 className="text-xs font-bold text-slate-900 dark:text-dark-text truncate">
                                           {notif.title}
                                         </h4>
-                                        {!notif.isRead && (
-                                          <span className="w-2 h-2 rounded-full bg-brand-600 flex-shrink-0 animate-pulse"></span>
-                                        )}
+                                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                                          {!notif.isRead && (
+                                            <span className="w-2 h-2 rounded-full bg-brand-600 animate-pulse"></span>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={(e) => handleDeleteNotification(notif.id, e)}
+                                            title="O'chirish"
+                                            className="w-5 h-5 rounded-md text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-dark-border flex items-center justify-center transition cursor-pointer"
+                                          >
+                                            <i className="fa-solid fa-xmark text-[10px]"></i>
+                                          </button>
+                                        </div>
                                       </div>
                                       <p className="text-[11px] text-slate-600 dark:text-dark-muted mt-0.5 line-clamp-2">
                                         {notif.message}
