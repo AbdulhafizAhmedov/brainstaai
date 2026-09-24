@@ -57,8 +57,8 @@ export const env = {
 
   NODE_ENV: process.env.NODE_ENV || 'development',
 
-  ACCESS_TOKEN_EXPIRY: process.env.ACCESS_TOKEN_EXPIRY || '15m',
-  REFRESH_TOKEN_EXPIRY: process.env.REFRESH_TOKEN_EXPIRY || '7d',
+  ACCESS_TOKEN_EXPIRY: process.env.ACCESS_TOKEN_EXPIRY || '20d',
+  REFRESH_TOKEN_EXPIRY: process.env.REFRESH_TOKEN_EXPIRY || '40d',
 
   CORS_ORIGIN: (() => {
     const origin = process.env.CORS_ORIGIN;
