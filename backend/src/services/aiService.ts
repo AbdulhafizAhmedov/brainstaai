@@ -85,9 +85,9 @@ export async function setCachedAI<T = any>(cacheKey: string, value: T, ttlSecond
 // ─────────────────────────────────────────────
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
-// Default model: gemini-1.5-flash (with robust fallbacks)
-export const DEFAULT_AI_MODEL = 'gemini-1.5-flash';
-export const FALLBACK_AI_MODELS = ['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash'];
+// Default model: gemini-3.8-flash (with robust fallbacks)
+export const DEFAULT_AI_MODEL = 'gemini-3.8-flash';
+export const FALLBACK_AI_MODELS = ['gemini-3.8-flash', 'gemini-1.5-flash', 'gemini-2.0-flash'];
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
