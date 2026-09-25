@@ -32,15 +32,15 @@ export function sanitizePromptInput(input: string): string {
 // ─────────────────────────────────────────────
 // 2. Zod Validation Schemas
 // ─────────────────────────────────────────────
-const WORD_REGEX = /^[a-zA-Z\s\-']+$/;
+const WORD_REGEX = /^[\p{L}\p{N}\s\-',.?!/()ʻʼ`"’]+$/u;
 
 export const autofillSchema = z.object({
   word: z
     .string({ message: "So'z kiritilishi shart." })
     .trim()
     .min(1, "So'z bo'sh bo'lmasligi kerak.")
-    .max(50, "So'z uzunligi 50 belgidan oshmasligi kerak.")
-    .regex(WORD_REGEX, "So'z faqat harflar, chiziqcha va probellardan iborat bo'lishi kerak.")
+    .max(100, "So'z uzunligi 100 belgidan oshmasligi kerak.")
+    .regex(WORD_REGEX, "So'zda noto'g'ri belgilar mavjud.")
     .transform(sanitizePromptInput),
 });
 
@@ -51,7 +51,7 @@ export const quizSchema = z.object({
         .string()
         .trim()
         .min(1, "So'z bo'sh bo'lmasligi kerak.")
-        .max(50, "Har bir so'z 50 belgidan oshmasligi kerak.")
+        .max(100, "Har bir so'z 100 belgidan oshmasligi kerak.")
         .regex(WORD_REGEX, "So'zda noto'g'ri belgilar mavjud.")
         .transform(sanitizePromptInput)
     )
@@ -67,22 +67,22 @@ export const storySchema = z.object({
         .string()
         .trim()
         .min(1, "So'z bo'sh bo'lmasligi kerak.")
-        .max(50, "Har bir so'z 50 belgidan oshmasligi kerak.")
+        .max(100, "Har bir so'z 100 belgidan oshmasligi kerak.")
         .regex(WORD_REGEX, "So'zda noto'g'ri belgilar mavjud.")
         .transform(sanitizePromptInput)
     )
-    .max(15, "Hikoya uchun ko'pi bilan 15 ta so'z kiritish mumkin.")
+    .max(20, "Hikoya uchun ko'pi bilan 20 ta so'z kiritish mumkin.")
     .optional(),
   theme: z
     .string()
     .trim()
-    .max(100, "Mavzu 100 belgidan oshmasligi kerak.")
+    .max(200, "Mavzu 200 belgidan oshmasligi kerak.")
     .transform(sanitizePromptInput)
     .optional(),
   genre: z
     .string()
     .trim()
-    .max(50, "Janr 50 belgidan oshmasligi kerak.")
+    .max(100, "Janr 100 belgidan oshmasligi kerak.")
     .transform(sanitizePromptInput)
     .optional()
     .default('daily conversation'),
@@ -98,7 +98,7 @@ export type StoryInput = z.infer<typeof storySchema>;
 export function validateAIInput(schema: ZodSchema<any>) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      req.body = await schema.parseAsync(req.body);
+      req.body = await schema.parseAsync(req.body || {});
       next();
     } catch (error: any) {
       if (error instanceof ZodError || error?.issues || error?.errors) {

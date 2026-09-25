@@ -21,16 +21,51 @@ function urlBase64ToUint8Array(base64String: string) {
   return outputArray;
 }
 
+function formatWordDate(dateString: string) {
+  if (!dateString) return "";
+  const date = new Date(dateString);
+  return date.toLocaleString('uz-UZ', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
 function formatReviewDate(dateString: string) {
   if (!dateString) return "Belgilanmagan";
   const date = new Date(dateString);
   const now = new Date();
   const diffMs = date.getTime() - now.getTime();
-  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 
-  if (diffMs <= 0) return "🔥 Bugun (takrorlash vaqti)";
-  if (diffDays === 1) return "🕒 Ertaga";
-  if (diffDays > 1) return `🕒 ${diffDays} kundan keyin (${date.toLocaleDateString('uz-UZ', { month: 'short', day: 'numeric' })})`;
+  if (diffMs <= 0) return "🔥 Hozir (takrorlash vaqti)";
+
+  const diffMins = Math.round(diffMs / (1000 * 60));
+  const diffHours = Math.round(diffMs / (1000 * 60 * 60));
+
+  if (diffMins < 60) {
+    const timeStr = date.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' });
+    return `🕒 ${diffMins} daqiqadan keyin (${timeStr})`;
+  }
+
+  const isToday = date.toDateString() === now.toDateString();
+  const timeStr = date.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' });
+  if (isToday) {
+    return `🕒 ${diffHours} soatdan keyin (${timeStr})`;
+  }
+
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const isTomorrow = date.toDateString() === tomorrow.toDateString();
+  if (isTomorrow) {
+    return `🕒 Ertaga (${timeStr})`;
+  }
+
+  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  if (diffDays > 1) {
+    return `🕒 ${diffDays} kundan keyin (${date.toLocaleDateString('uz-UZ', { month: 'short', day: 'numeric' })})`;
+  }
+
   return date.toLocaleDateString('uz-UZ');
 }
 
@@ -262,7 +297,7 @@ export default function HomePage() {
   // Spaced repetition muddatlari
   const stageDayMap: Record<number, string> = {
     0: 'Yangi',
-    1: '1-Bosqich: Darhol (20-30 daq)',
+    1: '1-Bosqich: 1-Soat',
     2: '2-Bosqich: 1-Kun',
     3: '3-Bosqich: 3-Kun',
     4: '4-Bosqich: 7-Kun (1 hafta)',
@@ -618,6 +653,8 @@ export default function HomePage() {
     try {
       const res = await authFetch(`${BACKEND_URL}/api/ai/quiz`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
       });
       const data = await res.json();
       if (res.ok) {
@@ -641,6 +678,8 @@ export default function HomePage() {
     try {
       const res = await authFetch(`${BACKEND_URL}/api/ai/story`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
       });
       const data = await res.json();
       if (res.ok) {
@@ -1204,7 +1243,7 @@ export default function HomePage() {
           >
             <option value="all">Barcha holatlar ({words.length})</option>
             <option value="due">🔥 Bugun takrorlash ({dueWords.length})</option>
-            <option value="stage_1">1-Bosqich: Darhol ({countStage1})</option>
+            <option value="stage_1">1-Bosqich: 1-Soat ({countStage1})</option>
             <option value="stage_2">2-Bosqich: 1-Kun ({countStage2})</option>
             <option value="stage_3">3-Bosqich: 3-Kun ({countStage3})</option>
             <option value="stage_4">4-Bosqich: 7-Kun ({countStage4})</option>
@@ -1451,7 +1490,7 @@ export default function HomePage() {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[11px] font-medium pt-2">
             <div className="bg-white/10 p-2.5 rounded-2xl border border-white/10">
               <p className="font-bold text-amber-300">1-bosqich</p>
-              <p className="text-white/80 text-[10px]">Darhol (20 daq)</p>
+              <p className="text-white/80 text-[10px]">1 soatdan keyin</p>
             </div>
             <div className="bg-white/10 p-2.5 rounded-2xl border border-white/10">
               <p className="font-bold text-amber-300">2-bosqich</p>
@@ -1497,7 +1536,7 @@ export default function HomePage() {
           </button>
 
           {[
-            { id: 1, label: '1-Bosqich (Darhol)', count: countStage1 },
+            { id: 1, label: '1-Bosqich (1 soat)', count: countStage1 },
             { id: 2, label: '2-Bosqich (1 kun)', count: countStage2 },
             { id: 3, label: '3-Bosqich (3 kun)', count: countStage3 },
             { id: 4, label: '4-Bosqich (7 kun)', count: countStage4 },
@@ -2456,7 +2495,7 @@ export default function HomePage() {
               {/* Visual 6-steps */}
               <div className="grid grid-cols-6 gap-1.5 pt-1">
                 {[
-                  { s: 1, label: '20 daq', desc: 'Darhol' },
+                  { s: 1, label: '1 soat', desc: '1-soat' },
                   { s: 2, label: '1 kun', desc: '1-kun' },
                   { s: 3, label: '3 kun', desc: '3-kun' },
                   { s: 4, label: '7 kun', desc: '1 hafta' },
@@ -2485,6 +2524,16 @@ export default function HomePage() {
 
               {/* Stage Specific Explanation Card */}
               <div className="p-4 bg-slate-50 dark:bg-dark-secondary rounded-2xl border border-slate-200/80 dark:border-dark-border space-y-2 text-xs">
+                {stageModalWord.createdAt && (
+                  <div className="flex items-center justify-between font-bold text-slate-700 dark:text-dark-muted">
+                    <span className="flex items-center gap-1.5">
+                      <i className="fa-solid fa-calendar-plus text-indigo-500"></i> Qo'shilgan vaqti:
+                    </span>
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      {formatWordDate(stageModalWord.createdAt)}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between font-bold text-slate-800 dark:text-dark-text">
                   <span className="flex items-center gap-1.5">
                     <i className="fa-solid fa-clock text-amber-500"></i> Navbatdagi takrorlash:
@@ -2494,7 +2543,7 @@ export default function HomePage() {
                   </span>
                 </div>
                 <p className="text-slate-600 dark:text-slate-300 leading-relaxed pt-1">
-                  {stageModalWord.stage === 1 && "1-bosqich: Yangi qo'shilgan so'z. Dastlabki 20-30 daqiqa ichida bir marta qayta ko'rish eslab qolishni 80% ga oshiradi."}
+                  {stageModalWord.stage === 1 && "1-bosqich: Yangi qo'shilgan so'z. Qo'shilgandan 1 soat o'tgach birinchi takrorlash so'zni boshlang'ich xotirada mustahkamlaydi."}
                   {stageModalWord.stage === 2 && "2-bosqich: 1 kundan keyin qayta takrorlash xotiradagi tez unutish xavfini keskin pasaytiradi."}
                   {stageModalWord.stage === 3 && "3-bosqich: 3 kundan keyingi takrorlash so'zni oraliq xotirada mustahkamlaydi."}
                   {stageModalWord.stage === 4 && "4-bosqich: 7 kundan (1 hafta) keyin qayta ko'rish so'zning faol lug'atga aylanishini ta'minlaydi."}

@@ -340,6 +340,9 @@ app.post('/api/words', authenticateToken, async (req: any, res: any) => {
       return res.status(400).json({ error: "So'z va ma'nosi kiritilishi shart." });
     }
 
+    const now = new Date();
+    const nextReview = new Date(now.getTime() + 60 * 60 * 1000); // 1-bosqich: so'z qo'shilgandan 1 soatdan keyin eslatish
+
     const newWord = await withDbRetry(() =>
       prisma.word.create({
         data: {
@@ -350,7 +353,8 @@ app.post('/api/words', authenticateToken, async (req: any, res: any) => {
           mnemonic: mnemonic || null,
           userId: req.user.userId,
           stage: 1,
-          nextReview: new Date(),
+          createdAt: now,
+          nextReview,
         },
       })
     );
@@ -455,10 +459,14 @@ app.put('/api/words/:id/review', authenticateToken, async (req: any, res: any) =
       newStage = 1;
     }
 
-    const stageDaysMap = [0, 0, 1, 3, 7, 14, 30];
-    const daysToAdd = stageDaysMap[newStage] !== undefined ? stageDaysMap[newStage] : 1;
     const nextReview = new Date();
-    nextReview.setDate(nextReview.getDate() + daysToAdd);
+    if (newStage === 1) {
+      nextReview.setTime(nextReview.getTime() + 60 * 60 * 1000); // 1-bosqich: 1 soatdan keyin
+    } else {
+      const stageDaysMap = [0, 0, 1, 3, 7, 14, 30];
+      const daysToAdd = stageDaysMap[newStage] !== undefined ? stageDaysMap[newStage] : 1;
+      nextReview.setDate(nextReview.getDate() + daysToAdd);
+    }
 
     const updated = await withDbRetry(() =>
       prisma.word.update({
@@ -476,30 +484,20 @@ app.put('/api/words/:id/review', authenticateToken, async (req: any, res: any) =
   }
 });
 
-const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-const AI_MODEL = 'gemini-3.6-flash';
+import {
+  generateWordAutofill,
+  generateQuiz,
+  generateStory,
+} from './services/aiService.js';
 
 app.post('/api/ai/autofill', authenticateToken, aiLimiter, validateAIInput(autofillSchema), async (req: any, res: any) => {
   try {
     const { word } = req.body;
-
-    const response = await ai.models.generateContent({
-      model: AI_MODEL,
-      contents: `So'z: "${word}". Ushbu so'zning o'zbekcha aniq ma'nosi, 1 ta inglizcha zamonaviy misol gapi, CEFR darajasi (A1, A2, B1, B2, C1, C2) va eslab qolish uchun qisqa mnemonika tavsiyasini JSON formatda ber:
-      {"meaning": "string", "example": "string", "cefr": "B2", "mnemonic": "string"}`,
-      config: {
-        systemInstruction:
-          'Siz o\'zbek va ingliz tili lug\'at mutaxassisiz. JSON obyekti qaytaring: {"meaning": "o\'zbekcha tarjimasi", "example": "inglizcha misol gap", "cefr": "B2", "mnemonic": "o\'zbekcha mnemonika"}',
-        responseMimeType: 'application/json',
-        maxOutputTokens: 512,
-      },
-    });
-
-    const result = JSON.parse(response.text || '{}');
+    const result = await generateWordAutofill(word);
     return res.json(result);
   } catch (err: any) {
     console.error('AI autofill error:', err);
-    return res.status(500).json({ error: "AI Avto-to'ldirishda xatolik" });
+    return res.status(500).json({ error: "AI Avto-to'ldirishda xatolik: " + (err?.message || 'Noma\'lum xatolik') });
   }
 });
 
@@ -521,29 +519,11 @@ app.post('/api/ai/quiz', authenticateToken, aiLimiter, validateAIInput(quizSchem
       wordList = words.map((w) => `${w.word} - ${w.meaning}`).join(', ');
     }
 
-    const response = await ai.models.generateContent({
-      model: AI_MODEL,
-      contents: `Foydalanuvchining lug'atidagi so'zlar: [${wordList}]. Daraja: ${level || 'B2'}.
-Ushbu so'zlardan biri asosida 1 ta qiziqarli ko'p variantli test savoli (quiz) tuz. 4 ta variant va 1 ta to'g'ri javob bo'lsin.
-JSON formatda qaytar:
-{
-  "targetWord": "so'z",
-  "questionText": "Savol matni",
-  "options": ["variant 1", "variant 2", "variant 3", "variant 4"],
-  "correctAnswer": "to'g'ri variant",
-  "explanation": "Qisqa tushuntirish"
-}`,
-      config: {
-        responseMimeType: 'application/json',
-        maxOutputTokens: 1024,
-      },
-    });
-
-    const quiz = JSON.parse(response.text || '{}');
+    const quiz = await generateQuiz(wordList, level || 'B2');
     res.json(quiz);
-  } catch (error) {
+  } catch (error: any) {
     console.error('AI quiz error:', error);
-    res.status(500).json({ error: 'AI test yaratishda xatolik' });
+    res.status(500).json({ error: 'AI test yaratishda xatolik: ' + (error?.message || 'Noma\'lum xatolik') });
   }
 });
 
@@ -559,31 +539,16 @@ app.post('/api/ai/story', authenticateToken, aiLimiter, validateAIInput(storySch
         prisma.word.findMany({ where: { userId: req.user.userId }, take: 8 })
       );
       if (words.length === 0) {
-        return res.status(400).json({ error: "Hikoya tuzish uchun so'z yo'q" });
+        return res.status(400).json({ error: "Hikoya tuzish uchun avval lug'atingizga so'z qo'shing" });
       }
       wordList = words.map((w) => `${w.word} (${w.meaning})`).join(', ');
     }
 
-    const response = await ai.models.generateContent({
-      model: AI_MODEL,
-      contents: `Janr: "${genre || 'daily conversation'}" ${theme ? `Mavzu: "${theme}"` : ''}. Quyidagi inglizcha so'zlarni barchasini qatnashtirib, o'qishga oson, qisqa va qiziqarli hikoya tuzib ber. Hikoyadagi so'zlarni **qalin** qilib belgilang va yoniga o'zbekcha tarjimasini qavsda bering. So'zlar: ${wordList}.
-JSON formatda qaytar:
-{
-  "title": "Hikoya sarlavhasi",
-  "story": "Hikoya matni",
-  "usedWords": ["so'zlar"]
-}`,
-      config: {
-        responseMimeType: 'application/json',
-        maxOutputTokens: 1024,
-      },
-    });
-
-    const story = JSON.parse(response.text || '{}');
+    const story = await generateStory(wordList, genre || 'daily conversation', theme);
     res.json(story);
-  } catch (error) {
+  } catch (error: any) {
     console.error('AI story error:', error);
-    res.status(500).json({ error: 'AI hikoya yaratishda xatolik' });
+    res.status(500).json({ error: 'AI hikoya yaratishda xatolik: ' + (error?.message || 'Noma\'lum xatolik') });
   }
 });
 
