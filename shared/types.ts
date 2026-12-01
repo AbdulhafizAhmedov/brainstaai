@@ -31,6 +31,7 @@ export interface SpellCheckResponse {
 }
 
 export interface AutofillResponse {
+  word?: string;
   meaning: string;
   example: string;
 }

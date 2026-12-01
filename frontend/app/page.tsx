@@ -478,6 +478,7 @@ export default function HomePage() {
       }
 
       const data = await res.json();
+      if (data.word) setWord(data.word);
       if (data.meaning) setMeaning(data.meaning);
       if (data.example) setExample(data.example);
       showToast("AI ma'lumotlarni to'ldirdi! ✨");
@@ -1865,8 +1866,8 @@ export default function HomePage() {
                 {stageDayMap[currentWord.stage] || `${currentWord.stage}-bosqich`}
               </span>
 
-              <div className="space-y-2">
-                <h2 className="text-3xl sm:text-5xl font-black font-display text-slate-900 dark:text-white tracking-tight">
+              <div className="w-full space-y-2">
+                <h2 className="flashcard-word font-black font-display text-slate-900 dark:text-white tracking-tight">
                   {currentWord.word}
                 </h2>
                 {currentWord.cefr && (

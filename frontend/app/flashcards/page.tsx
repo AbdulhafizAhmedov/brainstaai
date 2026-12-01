@@ -159,8 +159,8 @@ export default function FlashcardsPage() {
                     )}
                   </div>
 
-                  <div className="space-y-3">
-                    <h2 className="text-3xl sm:text-5xl font-black font-display text-slate-900 dark:text-white tracking-tight">
+                  <div className="w-full space-y-3">
+                    <h2 className="flashcard-word font-black font-display text-slate-900 dark:text-white tracking-tight">
                       {currentWord.word}
                     </h2>
                     <button

@@ -5,6 +5,10 @@
 backend/.env
 frontend/.env
 frontend/.env.local
+.env.local
+!.env.example
+!backend/.env.example
+!frontend/.env.example
 
 # Python va tizim keshlari
 __pycache__/
@@ -18,3 +22,6 @@ frontend/node_modules/
 dist/
 .next/
 build/
+*.tsbuildinfofrontend/tsconfig.tsbuildinfo
+*.tsbuildinfo
+*.tsbuildinfo

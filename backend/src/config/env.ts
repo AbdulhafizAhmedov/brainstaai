@@ -25,6 +25,22 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
+function parsePositiveInt(raw: string | undefined, fallback: number, varName: string): number {
+  if (!raw || raw.trim() === '') return fallback;
+  const parsed = parseInt(raw, 10);
+  if (isNaN(parsed) || parsed <= 0) {
+    console.error(`[FATAL] Invalid ${varName} value: ${raw}`);
+    process.exit(1);
+  }
+  return parsed;
+}
+
+function parseOptionalPositiveInt(raw: string | undefined): number | undefined {
+  if (!raw || raw.trim() === '') return undefined;
+  const parsed = parseInt(raw, 10);
+  return !isNaN(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 export const env = {
   JWT_SECRET: process.env.JWT_SECRET!,
   JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET!,
@@ -75,6 +91,33 @@ export const env = {
     return origin.split(',').map((s) => s.trim());
   })(),
   REDIS_URL: process.env.REDIS_URL || 'redis://localhost:6379',
+
+  // Gemini AI Configuration & Per-Model Rate Limits
+  AI_RATE_LIMIT_RPM: parsePositiveInt(process.env.AI_RATE_LIMIT_RPM, 5, 'AI_RATE_LIMIT_RPM'),
+  AI_RATE_LIMIT_TPM: parsePositiveInt(process.env.AI_RATE_LIMIT_TPM, 250000, 'AI_RATE_LIMIT_TPM'),
+  AI_RATE_LIMIT_RPD: parsePositiveInt(process.env.AI_RATE_LIMIT_RPD, 1500, 'AI_RATE_LIMIT_RPD'),
+  AI_REQUEST_TIMEOUT_MS: parsePositiveInt(process.env.AI_REQUEST_TIMEOUT_MS, 30000, 'AI_REQUEST_TIMEOUT_MS'),
+  AI_CACHE_TTL_SECONDS: parsePositiveInt(process.env.AI_CACHE_TTL_SECONDS, 3600, 'AI_CACHE_TTL_SECONDS'),
+  AI_QUEUE_CONCURRENCY: parsePositiveInt(process.env.AI_QUEUE_CONCURRENCY, 5, 'AI_QUEUE_CONCURRENCY'),
+  AI_QUEUE_MAX_SIZE: parsePositiveInt(process.env.AI_QUEUE_MAX_SIZE, 500, 'AI_QUEUE_MAX_SIZE'),
+
+  AI_MODEL_OVERRIDES: {
+    'gemini-3.1': {
+      rpm: parseOptionalPositiveInt(process.env.AI_GEMINI_3_1_RPM),
+      tpm: parseOptionalPositiveInt(process.env.AI_GEMINI_3_1_TPM),
+      rpd: parseOptionalPositiveInt(process.env.AI_GEMINI_3_1_RPD),
+    },
+    'gemini-3.5-flash-lite': {
+      rpm: parseOptionalPositiveInt(process.env.AI_GEMINI_3_5_FLASH_LITE_RPM),
+      tpm: parseOptionalPositiveInt(process.env.AI_GEMINI_3_5_FLASH_LITE_TPM),
+      rpd: parseOptionalPositiveInt(process.env.AI_GEMINI_3_5_FLASH_LITE_RPD),
+    },
+    'gemini-3.8-flash': {
+      rpm: parseOptionalPositiveInt(process.env.AI_GEMINI_3_8_FLASH_RPM),
+      tpm: parseOptionalPositiveInt(process.env.AI_GEMINI_3_8_FLASH_TPM),
+      rpd: parseOptionalPositiveInt(process.env.AI_GEMINI_3_8_FLASH_RPD),
+    },
+  },
 } as const;
 
 export const isProduction = env.NODE_ENV === 'production';
