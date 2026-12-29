@@ -148,25 +148,78 @@ export function startTelegramBot() {
           return;
         }
 
+        const contactUserId = ctx.message.contact.user_id;
+        if (!contactUserId || contactUserId !== telegramUserId) {
+          await ctx.reply("⚠️ Iltimos, o'zingizning telefon raqamingizni yuboring.");
+          return;
+        }
+
         const contactPhone = ctx.message.contact.phone_number;
         const normalizedContact = normalizePhone(contactPhone);
         const normalizedExpected = normalizePhone(session.phoneNumber);
 
         if (normalizedContact !== normalizedExpected) {
           await ctx.reply(
-            `⚠️ Telefon raqami mos kelmadi.\n\nSaytda kiritilgan raqam bilan Telegram profilingizdagi raqam bir xil bo'lishi kerak.`
+            "⚠️ Telefon raqami mos kelmadi.\n\nSaytda kiritilgan raqam bilan Telegram profilingizdagi raqam bir xil bo'lishi kerak."
           );
           return;
         }
 
         const code = generateOTP();
+        const telegramIdBigInt = BigInt(telegramUserId);
 
         await withDbRetry(() =>
           prisma.verificationSession.update({
             where: { sessionId },
-            data: { code },
+            data: { code, telegramId: telegramIdBigInt },
           })
         );
+
+        // Link telegramId to an existing user matching this phone number if not yet linked
+        try {
+          const existingUser = await withDbRetry(() =>
+            prisma.user.findFirst({
+              where: {
+                OR: [
+                  { phoneNumber: session.phoneNumber },
+                  { phoneNumber: normalizedContact },
+                  { phoneNumber: `+${normalizedContact}` },
+                ],
+              },
+            })
+          );
+
+          if (existingUser) {
+            const ownerOfTg = await withDbRetry(() =>
+              prisma.user.findUnique({ where: { telegramId: telegramIdBigInt } })
+            );
+
+            const canAttachTelegramId =
+              (!ownerOfTg || ownerOfTg.id === existingUser.id) &&
+              (!existingUser.telegramId || existingUser.telegramId === telegramIdBigInt);
+
+            if (canAttachTelegramId && (!existingUser.telegramId || !existingUser.isPhoneVerified)) {
+              await withDbRetry(() =>
+                prisma.user.update({
+                  where: { id: existingUser.id },
+                  data: {
+                    telegramId: telegramIdBigInt,
+                    isPhoneVerified: true,
+                  },
+                })
+              );
+            } else if (!existingUser.isPhoneVerified) {
+              await withDbRetry(() =>
+                prisma.user.update({
+                  where: { id: existingUser.id },
+                  data: { isPhoneVerified: true },
+                })
+              );
+            }
+          }
+        } catch (linkErr) {
+          console.warn('[Telegram] telegramId bog‘lashda ogohlantirish:', linkErr);
+        }
 
         await deletePendingSession(telegramUserId);
 

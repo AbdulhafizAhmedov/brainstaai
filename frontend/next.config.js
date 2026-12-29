@@ -4,6 +4,9 @@ const nextConfig = {
   poweredByHeader: false,
   allowedDevOrigins: [
     '*.trycloudflare.com',
+    '*.ngrok-free.app',
+    '*.ngrok-free.dev',
+    '*.ngrok.io',
     'localhost:3000',
     '127.0.0.1:3000',
   ],
@@ -23,8 +26,8 @@ const nextConfig = {
         source: '/(.*)',
         headers: [
           {
-            key: 'X-Frame-Options',
-            value: 'DENY',
+            key: 'Content-Security-Policy',
+            value: "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org https://t.me;",
           },
           {
             key: 'X-Content-Type-Options',

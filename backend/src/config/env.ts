@@ -49,6 +49,18 @@ export const env = {
 
   VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY || '',
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY || '',
+  VAPID_CONTACT_EMAIL: process.env.VAPID_CONTACT_EMAIL || '',
+
+  FRONTEND_URL: process.env.FRONTEND_URL || '',
+  ADMIN_EMAILS: (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+  COOKIE_SAMESITE: (() => {
+    const raw = (process.env.COOKIE_SAMESITE || 'strict').trim().toLowerCase();
+    if (raw === 'lax' || raw === 'none' || raw === 'strict') return raw;
+    return 'strict';
+  })() as 'strict' | 'lax' | 'none',
 
   TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN || '',
   TELEGRAM_BOT_USERNAME: process.env.TELEGRAM_BOT_USERNAME || '',
@@ -73,8 +85,8 @@ export const env = {
 
   NODE_ENV: process.env.NODE_ENV || 'development',
 
-  ACCESS_TOKEN_EXPIRY: process.env.ACCESS_TOKEN_EXPIRY || '20d',
-  REFRESH_TOKEN_EXPIRY: process.env.REFRESH_TOKEN_EXPIRY || '40d',
+  ACCESS_TOKEN_EXPIRY: process.env.ACCESS_TOKEN_EXPIRY || '10m',
+  REFRESH_TOKEN_EXPIRY: process.env.REFRESH_TOKEN_EXPIRY || '10d',
 
   CORS_ORIGIN: (() => {
     const origin = process.env.CORS_ORIGIN;

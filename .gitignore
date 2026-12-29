@@ -22,6 +22,4 @@ frontend/node_modules/
 dist/
 .next/
 build/
-*.tsbuildinfofrontend/tsconfig.tsbuildinfo
-*.tsbuildinfo
 *.tsbuildinfo

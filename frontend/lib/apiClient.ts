@@ -1,10 +1,28 @@
 export const BACKEND_URL = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
+const isLocalUrl = (url: string) =>
+  /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(url);
+
+const isLocalHost = (hostname: string) =>
+  hostname === 'localhost' || hostname === '127.0.0.1';
+
 export function getApiUrl(path: string): string {
   if (path.startsWith('http://') || path.startsWith('https://')) {
     return path;
   }
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
+
+  // When accessed through a tunnel (e.g. ngrok) while NEXT_PUBLIC_API_URL points to localhost,
+  // use a relative path so Next.js rewrites (/api/:path*) proxy the request to the backend.
+  if (
+    typeof window !== 'undefined' &&
+    BACKEND_URL &&
+    isLocalUrl(BACKEND_URL) &&
+    !isLocalHost(window.location.hostname)
+  ) {
+    return cleanPath;
+  }
+
   return BACKEND_URL ? `${BACKEND_URL}${cleanPath}` : cleanPath;
 }
 

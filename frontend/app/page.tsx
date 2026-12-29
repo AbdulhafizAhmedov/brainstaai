@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { Footer } from '../components/Footer';
 import SupportChatModal from '../components/SupportChatModal';
 import { authClient, authFetch } from '../lib/apiClient';
 import { useAuth } from '../context/AuthProvider';
@@ -742,10 +743,12 @@ export default function HomePage() {
             <i className="fa-solid fa-brain text-base sm:text-lg"></i>
           </div>
           <div className="leading-tight">
-            <h1 className="text-base sm:text-lg font-black font-display text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5">
-              Brainsta <span className="text-[10px] bg-brand-50 dark:bg-brand-950/80 text-brand-700 dark:text-brand-300 px-2 py-0.5 rounded-full font-extrabold border border-brand-200/60 dark:border-brand-900/60">AI</span>
+            <h1 className="text-lg sm:text-xl md:text-2xl font-black font-display text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+              Brainsta{" "}
+              <span className="text-xs sm:text-sm bg-brand-50 dark:bg-brand-950/80 text-brand-700 dark:text-brand-300 px-2.5 py-0.5 rounded-full font-extrabold border border-brand-200/60 dark:border-brand-900/60">
+                AI
+              </span>
             </h1>
-            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-dark-muted font-medium hidden sm:block">Spaced Repetition Platformasi</p>
           </div>
         </Link>
 
@@ -2230,9 +2233,7 @@ export default function HomePage() {
         </div>
 
         {/* Footer */}
-        <footer className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 border-t border-slate-200/80 dark:border-slate-800/80 text-center text-xs text-slate-400 dark:text-slate-400">
-          <p>&copy; {new Date().getFullYear()} Brainsta AI. Barcha huquqlar himoyalangan.</p>
-        </footer>
+        <Footer />
       </div>
     );
   }
@@ -2254,11 +2255,11 @@ export default function HomePage() {
 
       {renderHeader()}
 
-      <main className="flex-1 max-w-[1400px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-6 md:py-8 pb-32 sm:pb-36 md:pb-8">
+      <main className="flex-1 max-w-[1400px] w-full mx-auto px-3 sm:px-5 pt-4 sm:pt-6 md:pt-8 pb-6 md:pb-10">
         {/* Render Welcome Banner & Global Stats ONLY on the main 'dictionary' tab */}
         {activeTab === 'dictionary' && renderStatsBar()}
 
-        <div className="mt-2">
+        <div className="mt-2 pb-4 md:pb-6">
           {activeTab === 'dictionary' && renderDictionary()}
           {activeTab === 'repetition' && renderRepetition()}
           {activeTab === 'match' && renderMatchGame()}
@@ -2266,6 +2267,8 @@ export default function HomePage() {
           {activeTab === 'quiz' && renderQuiz()}
           {activeTab === 'story' && renderStory()}
         </div>
+
+        <Footer compact hasBottomNav />
       </main>
 
       {/* Mobil Pastki Navigatsiya */}

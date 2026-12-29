@@ -2,12 +2,15 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ThemeToggle } from '../../components/ThemeToggle';
+import { Footer } from '../../components/Footer';
 import { useAuth } from '../../context/AuthProvider';
 import PhoneInput from '../../components/PhoneInput';
 import OtpCardView from '../../components/OtpCardView';
 import AppleHello from '../../components/AppleHello';
 import { getApiUrl, safeJson } from '../../lib/apiClient';
+import { getTelegramInitData, getTelegramWebApp, openTelegramUrl } from '../../lib/telegram';
 
 export default function SignupPage() {
   // Mode toggle: 'phone' (default) or 'email'
@@ -29,41 +32,46 @@ export default function SignupPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
+  const router = useRouter();
 
-  const handlePhoneSubmit = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (phoneDigits.length < 9) {
-      setError("Iltimos, to'liq 9 ta raqamdan iborat telefon raqamingizni kiriting.");
-      return;
-    }
+  const handlePhoneSubmit = async (e?: React.FormEvent<HTMLFormElement>) => {
+    e?.preventDefault();
+    if (phoneDigits.length < 9 || isInitiatingTelegram) return;
+
     setError('');
     setIsInitiatingTelegram(true);
 
     try {
-      const fullPhone = `+998${phoneDigits}`;
+      const normalizedPhone = `+998${phoneDigits}`;
       const res = await fetch(getApiUrl('/api/auth/initiate-phone-auth'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ phoneNumber: fullPhone }),
+        body: JSON.stringify({ phoneNumber: normalizedPhone }),
       });
 
       const data = await safeJson(res);
-      if (!res.ok) throw new Error(data?.error || 'Xatolik yuz berdi.');
+      if (!res.ok) {
+        setError(data?.error || data?.message || "Telefon orqali ro'yxatdan o'tishda xatolik.");
+        return;
+      }
 
-      if (data.sessionId) {
+      if (data?.telegramLink) {
+        openTelegramUrl(data.telegramLink);
+      }
+
+      if (data?.sessionId) {
         setSessionId(data.sessionId);
+        setPhoneStep('otp');
+        return;
       }
-
-      // Directly open Telegram Bot link
-      if (data.telegramLink) {
-        window.open(data.telegramLink, '_blank');
-      }
-
-      // Smoothly slide into OTP view inside card
-      setPhoneStep('otp');
     } catch (err: any) {
-      setError(err.message || 'Telegram botni ochishda xatolik yuz berdi');
+      console.error('Telegram signup error:', err);
+      setError(
+        err?.message && err.message !== 'Failed to fetch'
+          ? err.message
+          : 'Server bilan bog‘lanib bo‘lmadi.'
+      );
     } finally {
       setIsInitiatingTelegram(false);
     }
@@ -87,23 +95,36 @@ export default function SignupPage() {
     }
 
     try {
+      getTelegramWebApp()?.ready?.();
+      const initData = getTelegramInitData();
+
       const res = await fetch(getApiUrl('/api/auth/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+          ...(initData ? { initData } : {}),
+        }),
       });
 
       const data = await safeJson(res);
 
       if (!res.ok) {
-        throw new Error(data?.error || "Ro'yxatdan o'tishda xatolik yuz berdi");
+        throw new Error(data?.error || data?.message || "Ro'yxatdan o'tishda xatolik yuz berdi");
       }
 
-      login(data.accessToken, data.user);
+      const accessToken = data.accessToken || data.token;
+      login(accessToken, data.user);
       window.location.href = '/';
     } catch (err: any) {
-      setError(err.message);
+      setError(
+        err?.message && err.message !== 'Failed to fetch'
+          ? err.message
+          : 'Server bilan bog‘lanib bo‘lmadi.'
+      );
     } finally {
       setLoading(false);
     }
@@ -123,18 +144,28 @@ export default function SignupPage() {
             }
             try {
               setLoading(true);
+              getTelegramWebApp()?.ready?.();
+              const initData = getTelegramInitData();
+
               const res = await fetch(getApiUrl('/api/auth/google'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
-                body: JSON.stringify({ idToken: response.credential }),
+                body: JSON.stringify({
+                  idToken: response.credential,
+                  ...(initData ? { initData } : {}),
+                }),
               });
               const data = await safeJson(res);
-              if (!res.ok) throw new Error(data?.error || "Google orqali ro'yxatdan o'tishda xatolik yuz berdi");
-              login(data.accessToken, data.user);
+              if (!res.ok) throw new Error(data?.error || data?.message || "Google orqali ro'yxatdan o'tishda xatolik yuz berdi");
+              login(data.accessToken || data.token, data.user);
               window.location.href = '/';
             } catch (err: any) {
-              setError(err.message);
+              setError(
+                err?.message && err.message !== 'Failed to fetch'
+                  ? err.message
+                  : 'Server bilan bog‘lanib bo‘lmadi.'
+              );
             } finally {
               setLoading(false);
             }
@@ -456,9 +487,7 @@ export default function SignupPage() {
       </div>
 
       {/* Footer */}
-      <div className="text-center text-xs text-slate-400 dark:text-dark-subtle py-2">
-        Brainsta AI &bull; Aqlli so'z o'rganish platformasi
-      </div>
+      <Footer compact className="max-w-6xl mx-auto" />
     </div>
   );
 }

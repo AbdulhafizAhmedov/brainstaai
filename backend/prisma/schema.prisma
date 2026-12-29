@@ -21,6 +21,7 @@ model User {
   avatar          String?
   googleId        String?            @unique
   isVerified      Boolean            @default(false)
+  telegramId      BigInt?            @unique
   
   // 🔒 Security Remediation: Token Revocation (Prompt #1)
   tokenVersion    Int                @default(0)
@@ -84,6 +85,7 @@ model VerificationSession {
   code        String
   attempts    Int      @default(0)
   isVerified  Boolean  @default(false)
+  telegramId  BigInt?
   expiresAt   DateTime
   createdAt   DateTime @default(now())
 

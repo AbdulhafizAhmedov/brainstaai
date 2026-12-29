@@ -3,6 +3,7 @@ import './globals.css';
 import { ThemeProvider } from '../components/ThemeProvider';
 import { AuthProvider } from '../context/AuthProvider';
 import type { Viewport, Metadata } from 'next';
+import Script from 'next/script';
 
 export const metadata: Metadata = {
   title: 'Brainsta AI - Smart Vocabulary & Spaced Repetition',
@@ -71,6 +72,10 @@ export default function RootLayout({
         <script src="https://accounts.google.com/gsi/client" async defer></script>
       </head>
       <body className="min-h-screen antialiased bg-[#F3F5F9] text-slate-900 dark:bg-dark-bg dark:text-dark-text transition-colors duration-200 selection:bg-brand-500/20 selection:text-brand-700 dark:selection:bg-brand-500/30 dark:selection:text-brand-300 scalable-typography">
+        <Script
+          src="https://telegram.org/js/telegram-web-app.js"
+          strategy="beforeInteractive"
+        />
         <ThemeProvider>
           <AuthProvider>
             {children}

@@ -4,9 +4,11 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ThemeToggle } from '../../../components/ThemeToggle';
+import { Footer } from '../../../components/Footer';
 import { useAuth } from '../../../context/AuthProvider';
 import { formatPhoneDigits } from '../../../components/PhoneInput';
 import { getApiUrl, safeJson } from '../../../lib/apiClient';
+import { getTelegramInitData, getTelegramWebApp } from '../../../lib/telegram';
 
 export default function SignupNamePage() {
   const router = useRouter();
@@ -73,6 +75,9 @@ export default function SignupNamePage() {
     setLoading(true);
 
     try {
+      getTelegramWebApp()?.ready?.();
+      const initData = getTelegramInitData();
+
       const res = await fetch(getApiUrl('/api/auth/complete-signup'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -80,6 +85,7 @@ export default function SignupNamePage() {
         body: JSON.stringify({
           sessionId,
           name: trimmedName,
+          ...(initData ? { initData } : {}),
         }),
       });
 
@@ -226,9 +232,7 @@ export default function SignupNamePage() {
       </div>
 
       {/* Footer */}
-      <div className="max-w-6xl w-full mx-auto text-center text-xs text-slate-400 dark:text-dark-muted py-2">
-        © {new Date().getFullYear()} VocabMaster / Brainsta AI. Barcha huquqlar himoyalangan.
-      </div>
+      <Footer compact className="max-w-6xl w-full mx-auto" />
     </div>
   );
 }

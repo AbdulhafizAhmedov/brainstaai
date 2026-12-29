@@ -4,14 +4,15 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../server.js';
 import { withDbRetry } from './dbUtils.js';
 import { env, isProduction } from '../config/env.js';
+import { resolveVerifiedTelegramId, serializeUser } from '../utils/telegramAuth.js';
 
 const SALT_ROUNDS = 10;
 
 export const REFRESH_COOKIE_NAME = 'refreshToken';
 export const REFRESH_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: isProduction,
-  sameSite: 'strict' as const,
+  secure: isProduction || env.COOKIE_SAMESITE === 'none',
+  sameSite: env.COOKIE_SAMESITE,
   path: '/api/auth',
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
@@ -47,9 +48,10 @@ export async function invalidateAllSessions(userId: string): Promise<number> {
 }
 
 export class AuthService {
-  static async register(email: string, passwordPlain: string, name?: string) {
+  static async register(email: string, passwordPlain: string, name?: string, initData?: string) {
+    const normalizedEmail = email.trim().toLowerCase();
     const existingUser = await withDbRetry(() =>
-      prisma.user.findUnique({ where: { email } })
+      prisma.user.findUnique({ where: { email: normalizedEmail } })
     );
     if (existingUser) {
       throw new Error("Ushbu email bilan allaqachon ro'yxatdan o'tilgan.");
@@ -57,15 +59,35 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(passwordPlain, SALT_ROUNDS);
 
+    // Link verified Telegram ID ONLY when signing up inside Telegram Mini App
+    const candidateTelegramId = resolveVerifiedTelegramId(initData);
+    let telegramIdToAttach: bigint | null = null;
+    if (candidateTelegramId != null) {
+      const existingTelegramOwner = await withDbRetry(() =>
+        prisma.user.findUnique({
+          where: { telegramId: candidateTelegramId },
+          select: { id: true },
+        })
+      );
+      if (!existingTelegramOwner) {
+        telegramIdToAttach = candidateTelegramId;
+      }
+    }
+
     const user = await withDbRetry(() =>
       prisma.user.create({
-        data: { email, passwordHash, name },
+        data: {
+          email: normalizedEmail,
+          passwordHash,
+          name,
+          ...(telegramIdToAttach != null ? { telegramId: telegramIdToAttach } : {}),
+        },
       })
     );
 
     const { accessToken, refreshToken } = await this.generateTokens(user.id);
     return {
-      user: { id: user.id, email: user.email, name: user.name },
+      user: serializeUser(user),
       token: accessToken,
       accessToken,
       refreshToken,
@@ -73,8 +95,9 @@ export class AuthService {
   }
 
   static async login(email: string, passwordPlain: string) {
+    const normalizedEmail = email.trim().toLowerCase();
     const user = await withDbRetry(() =>
-      prisma.user.findUnique({ where: { email } })
+      prisma.user.findUnique({ where: { email: normalizedEmail } })
     );
     if (!user) {
       throw new Error("Email yoki parol noto'g'ri.");
@@ -177,11 +200,11 @@ export class AuthService {
 
 export const register = async (req: any, res: any) => {
   try {
-    const { email, password, name } = req.body;
+    const { email, password, name, initData } = req.body;
     if (!email || !password) {
       return res.status(400).json({ error: 'Email va parol kiritilishi shart.' });
     }
-    const result = await AuthService.register(email, password, name);
+    const result = await AuthService.register(email, password, name, initData);
     res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, REFRESH_COOKIE_OPTIONS);
     res.json({
       user: result.user,

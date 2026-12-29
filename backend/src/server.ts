@@ -7,7 +7,8 @@ if (dns.setDefaultResultOrder) {
   dns.setDefaultResultOrder('ipv4first');
 }
 
-import express, { Request, Response } from 'express';
+import express from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -24,6 +25,8 @@ import { startTelegramBot } from './services/telegramBot.js';
 import { initRedis } from './redis.js';
 import { generalLimiter, authLimiter, aiLimiter, supportTicketLimiter } from './middleware/rateLimiter.js';
 import { validateAIInput, autofillSchema, quizSchema, storySchema } from './schemas/ai.schemas.js';
+import adminRouter from './routes/admin.js';
+import { createAuthRouter } from './routes/auth.js';
 
 export const prisma = new PrismaClient();
 const app = express();
@@ -44,6 +47,8 @@ app.use(
 app.use(express.json());
 app.use(cookieParser());
 app.use(generalLimiter);
+app.use('/api/admin', adminRouter);
+app.use('/api/auth', createAuthRouter(prisma, authenticateToken, authLimiter));
 
 initRedis().catch((err) => console.warn('[Redis] Async init warning:', err.message));
 
@@ -600,6 +605,15 @@ app.post(
 
 app.get('/health', (_req: Request, res: Response) => {
   res.json({ ok: true, status: 'healthy', timestamp: new Date().toISOString() });
+});
+
+app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  console.error('[Unhandled Express Error]:', err);
+  if (res.headersSent) return;
+  const status = typeof err?.status === 'number' ? err.status : 500;
+  res.status(status).json({
+    error: status >= 500 ? 'Serverda kutilmagan xatolik yuz berdi.' : err?.message || "Noto'g'ri so'rov.",
+  });
 });
 
 startTelegramBot();

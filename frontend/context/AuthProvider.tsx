@@ -8,6 +8,8 @@ interface UserInfo {
   name?: string;
   email?: string;
   phoneNumber?: string;
+  avatar?: string | null;
+  telegramId?: string | null;
 }
 
 interface AuthContextValue {

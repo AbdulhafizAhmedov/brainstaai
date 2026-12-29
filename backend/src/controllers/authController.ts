@@ -1,17 +1,13 @@
 import { randomBytes } from 'crypto';
 import { prisma } from '../server.js';
-import { AuthService } from '../services/authService.js';
-import { env, isProduction } from '../config/env.js';
+import {
+  AuthService,
+  REFRESH_COOKIE_NAME,
+  REFRESH_COOKIE_OPTIONS,
+} from '../services/authService.js';
+import { env } from '../config/env.js';
 import { withDbRetry } from '../services/dbUtils.js';
-
-const REFRESH_COOKIE_NAME = 'refreshToken';
-const REFRESH_COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: 'strict' as const,
-  path: '/api/auth',
-  maxAge: 7 * 24 * 60 * 60 * 1000,
-};
+import { resolveVerifiedTelegramId, serializeUser } from '../utils/telegramAuth.js';
 
 const SESSION_TTL_MS = 5 * 60 * 1000;
 
@@ -278,7 +274,7 @@ export async function verifyPhoneOtp(req: any, res: any) {
     );
 
     // Clean up rate limit entry
-    sessionRateMap.delete(sessionId);
+    sessionRateMap.delete(rateLimitKey);
 
     // ─────────────────────────────────────────────
     // 8. Check if user already exists
@@ -321,13 +317,7 @@ export async function verifyPhoneOtp(req: any, res: any) {
         isNewUser: false,
         accessToken,
         token: accessToken,
-        user: {
-          id: user.id,
-          name: user.name,
-          phoneNumber: user.phoneNumber,
-          email: user.email.endsWith('@vocabmaster.local') ? '' : user.email,
-          isPhoneVerified: user.isPhoneVerified,
-        },
+        user: serializeUser(user),
       });
     }
 
@@ -359,7 +349,7 @@ export async function verifyPhoneOtp(req: any, res: any) {
 // ─────────────────────────────────────────────
 export async function completeSignup(req: any, res: any) {
   try {
-    const { sessionId, name } = req.body;
+    const { sessionId, name, initData } = req.body;
 
     // 1. Input Validation & Sanitization
     if (!sessionId || typeof sessionId !== 'string') {
@@ -413,6 +403,11 @@ export async function completeSignup(req: any, res: any) {
       });
     }
 
+    // Prefer telegramId captured directly by Telegram bot contact handler (works in both browser & Mini App).
+    // Fall back to cryptographically verified Mini App initData if session.telegramId is absent.
+    const candidateTelegramId: bigint | null =
+      session.telegramId != null ? session.telegramId : resolveVerifiedTelegramId(initData);
+
     // 3. User Creation (Atomic Transaction)
     let newUser: any;
     try {
@@ -433,16 +428,29 @@ export async function completeSignup(req: any, res: any) {
             throw new Error('PHONE_ALREADY_EXISTS');
           }
 
+          // Never link a telegramId that already belongs to another user account
+          let telegramIdToAttach: bigint | null = null;
+          if (candidateTelegramId != null) {
+            const existingTelegramOwner = await tx.user.findUnique({
+              where: { telegramId: candidateTelegramId },
+              select: { id: true },
+            });
+            if (!existingTelegramOwner) {
+              telegramIdToAttach = candidateTelegramId;
+            }
+          }
+
           // Create User
           const user = await tx.user.create({
             data: {
-              email: `user_${Date.now()}@vocabmaster.local`,
+              email: `user_${Date.now()}_${randomBytes(4).toString('hex')}@vocabmaster.local`,
               passwordHash: '',
               name: sanitizedName,
               phoneNumber: session.phoneNumber,
               isPhoneVerified: true,
               isVerified: true,
               timezone: 'Asia/Tashkent',
+              ...(telegramIdToAttach != null ? { telegramId: telegramIdToAttach } : {}),
             },
           });
 
@@ -470,12 +478,7 @@ export async function completeSignup(req: any, res: any) {
     return res.status(200).json({
       success: true,
       accessToken,
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        phoneNumber: newUser.phoneNumber,
-        email: '',
-      },
+      user: serializeUser(newUser),
     });
   } catch (error) {
     console.error('completeSignup error:', error);
@@ -487,7 +490,7 @@ export async function completeSignup(req: any, res: any) {
 
 export const googleAuth = async (req: any, res: any) => {
   try {
-    const { idToken, credential } = req.body;
+    const { idToken, credential, initData } = req.body;
     const token = idToken || credential;
 
     if (!token || typeof token !== 'string') {
@@ -495,14 +498,18 @@ export const googleAuth = async (req: any, res: any) => {
     }
 
     const { OAuth2Client } = await import('google-auth-library');
-    const clientId = env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
+    const clientId = env.GOOGLE_CLIENT_ID?.trim();
+    if (!clientId) {
+      console.error('Google auth error: GOOGLE_CLIENT_ID is not configured.');
+      return res.status(500).json({ error: 'Google avtorizatsiyasi sozlanmagan.' });
+    }
     const client = new OAuth2Client(clientId);
 
     let ticket;
     try {
       ticket = await client.verifyIdToken({
         idToken: token,
-        audience: clientId || undefined,
+        audience: clientId,
       });
     } catch (verifyErr: any) {
       console.error('Google token verification error:', verifyErr);
@@ -512,6 +519,9 @@ export const googleAuth = async (req: any, res: any) => {
     const payload = ticket.getPayload();
     if (!payload || !payload.email) {
       return res.status(400).json({ error: "Google hisobidan email ma'lumoti olinmadi." });
+    }
+    if (payload.email_verified !== true) {
+      return res.status(401).json({ error: "Google email manzili tasdiqlanmagan." });
     }
 
     const email = payload.email.toLowerCase().trim();
@@ -535,165 +545,46 @@ export const googleAuth = async (req: any, res: any) => {
         });
       }
     } else {
-      user = await prisma.user.create({
-        data: {
-          email,
-          passwordHash: randomBytes(32).toString('hex'),
-          name,
-          avatar: picture,
-          googleId,
-          isVerified: true,
-        },
-      });
+      // New user signup: link verified Telegram ID ONLY when signing up inside Mini App
+      const candidateTelegramId = resolveVerifiedTelegramId(initData);
+      let telegramIdToAttach: bigint | null = null;
+      if (candidateTelegramId != null) {
+        const existingTelegramOwner = await withDbRetry(() =>
+          prisma.user.findUnique({
+            where: { telegramId: candidateTelegramId },
+            select: { id: true },
+          })
+        );
+        if (!existingTelegramOwner) {
+          telegramIdToAttach = candidateTelegramId;
+        }
+      }
+
+      user = await withDbRetry(() =>
+        prisma.user.create({
+          data: {
+            email,
+            passwordHash: randomBytes(32).toString('hex'),
+            name,
+            avatar: picture,
+            googleId,
+            isVerified: true,
+            ...(telegramIdToAttach != null ? { telegramId: telegramIdToAttach } : {}),
+          },
+        })
+      );
     }
 
     const { accessToken, refreshToken } = await AuthService.generateTokens(user.id);
 
     res.cookie(REFRESH_COOKIE_NAME, refreshToken, REFRESH_COOKIE_OPTIONS);
     res.json({
-      user: {
-        id: user.id,
-        email: user.email.endsWith('@vocabmaster.local') ? '' : user.email,
-        name: user.name,
-        avatar: user.avatar,
-        phoneNumber: user.phoneNumber,
-        isPhoneVerified: user.isPhoneVerified,
-        isVerified: user.isVerified,
-      },
+      user: serializeUser(user),
       accessToken,
       token: accessToken,
     });
   } catch (err: any) {
     console.error('Google auth error:', err);
     res.status(500).json({ error: "Google orqali kirishda xatolik yuz berdi." });
-  }
-};
-
-export async function safeTelegramSend(
-  botToken: string,
-  payload: Record<string, any>
-): Promise<boolean> {
-  const telegramApiUrl = `https://api.telegram.org/bot${botToken}/sendMessage`;
-  try {
-    const response = await fetch(telegramApiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
-    if (response.status === 429) {
-      const errorData: any = await response.json().catch(() => ({}));
-      const retryAfter = errorData?.parameters?.retry_after || 'unknown';
-      console.warn(
-        `[Telegram Bot 429] Rate limit hit. Retry after ${retryAfter} seconds. Notification deferred/skipped.`
-      );
-      return false;
-    }
-
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => '');
-      console.error(`[Telegram API Error] Status ${response.status}:`, errorText);
-      return false;
-    }
-
-    return true;
-  } catch (err: any) {
-    console.error('[Telegram Network Error] Failed to send Telegram notification:', err.message);
-    return false;
-  }
-}
-
-export const submitSupportTicket = async (req: any, res: any) => {
-  try {
-    const { subject, message } = req.body;
-    if (!subject || typeof subject !== 'string' || !subject.trim()) {
-      return res.status(400).json({ error: 'Mavzu kiritilishi shart.' });
-    }
-    if (!message || typeof message !== 'string' || !message.trim()) {
-      return res.status(400).json({ error: 'Xabar matni kiritilishi shart.' });
-    }
-
-    const trimmedSubject = subject.trim();
-    const trimmedMessage = message.trim();
-
-    let userId: string | null = null;
-    let userName = 'Mehmon';
-    let userEmail = 'Kiritilmagan';
-    let userPhone = 'Kiritilmagan';
-
-    if (req.user?.userId) {
-      userId = req.user.userId;
-      const dbUser = await withDbRetry(() =>
-        prisma.user.findUnique({
-          where: { id: userId as string },
-        })
-      );
-      if (dbUser) {
-        if (dbUser.name) userName = dbUser.name;
-        if (dbUser.email && !dbUser.email.endsWith('@vocabmaster.local')) userEmail = dbUser.email;
-        if (dbUser.phoneNumber) userPhone = dbUser.phoneNumber;
-      }
-    }
-
-    const ticket = await withDbRetry(() =>
-      prisma.supportTicket.create({
-        data: {
-          userId,
-          subject: trimmedSubject,
-          message: trimmedMessage,
-          status: 'PENDING',
-        },
-      })
-    );
-
-    const token = env.SUPPORT_BOT_TOKEN;
-    const chatId = env.TELEGRAM_SUPPORT_CHAT_ID;
-
-    if (token && chatId) {
-      const escapeHtml = (str: string) =>
-        str
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;');
-
-      const text = `📩 <b>YANGI MUROJAAT (#${ticket.id.slice(0, 8)})</b>
-────────────────────────
-👤 <b>Foydalanuvchi:</b> ${escapeHtml(userName)}
-📧 <b>Email:</b> ${escapeHtml(userEmail)}
-📱 <b>Tel:</b> ${escapeHtml(userPhone)}
-
-📌 <b>Mavzu:</b> ${escapeHtml(trimmedSubject)}
-💬 <b>Matn:</b>
-"${escapeHtml(trimmedMessage)}"`;
-
-      await safeTelegramSend(token, {
-        chat_id: chatId,
-        text,
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [
-              {
-                text: '✅ Hal qilindi',
-                callback_data: `resolve_${ticket.id}`,
-              },
-            ],
-          ],
-        },
-      });
-    }
-
-    res.json({
-      success: true,
-      ticket: {
-        id: ticket.id,
-        subject: ticket.subject,
-        status: ticket.status,
-        createdAt: ticket.createdAt,
-      },
-    });
-  } catch (err: any) {
-    console.error('Submit support ticket error:', err);
-    res.status(500).json({ error: 'Murojaatni yuborishda xatolik yuz berdi.' });
   }
 };

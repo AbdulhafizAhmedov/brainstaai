@@ -31,7 +31,7 @@ export const GLOBAL_AI_RULES = `Use simple English (A2-B1). Be concise.
 <<<<<<< HEAD
 // Default model: gemini-3.8-flash (with robust fallbacks)
 export const DEFAULT_AI_MODEL = 'gemini-3.5-flash-lite';
-export const FALLBACK_AI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-1.5-flash', 'gemini-2.0-flash'];
+export const FALLBACK_AI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 =======
 Stories: 2-3 short English sentences, no brackets or quotation marks, then an Uzbek translation.
 >>>>>>> 823cafe (Improve Gemini AI fallback, rate limiting and 3D flashcard text)

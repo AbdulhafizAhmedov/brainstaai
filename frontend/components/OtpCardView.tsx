@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../context/AuthProvider';
 import { formatPhoneDigits } from './PhoneInput';
 import { getApiUrl, safeJson } from '../lib/apiClient';
+import { openTelegramUrl } from '../lib/telegram';
 
 interface OtpCardViewProps {
   phoneDigits: string;
@@ -25,6 +26,7 @@ export default function OtpCardView({
 }: OtpCardViewProps) {
   const { login } = useAuth();
 
+  const [activeSessionId, setActiveSessionId] = useState(sessionId || '');
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -33,6 +35,12 @@ export default function OtpCardView({
   const [resendCooldown, setResendCooldown] = useState(RESEND_COOLDOWN_SECONDS);
 
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  useEffect(() => {
+    if (sessionId) {
+      setActiveSessionId(sessionId);
+    }
+  }, [sessionId]);
 
   const getFullPhoneNumber = () => `+998${phoneDigits}`;
 
@@ -145,11 +153,14 @@ export default function OtpCardView({
       const data = await safeJson(res);
       if (!res.ok) throw new Error(data?.error || 'Xatolik yuz berdi.');
 
+      if (data.sessionId) {
+        setActiveSessionId(data.sessionId);
+      }
       setTtlSeconds(SESSION_TTL_SECONDS);
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
 
       if (data.telegramLink) {
-        window.open(data.telegramLink, '_blank');
+        openTelegramUrl(data.telegramLink);
       }
     } catch (err: any) {
       setError(err.message);
@@ -174,7 +185,7 @@ export default function OtpCardView({
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          sessionId,
+          sessionId: activeSessionId || undefined,
           phoneNumber: getFullPhoneNumber(),
           code,
         }),
@@ -200,7 +211,7 @@ export default function OtpCardView({
       // If user is NEW: redirect to name entry page (/signup/name)
       if (data.isNewUser) {
         if (typeof window !== 'undefined') {
-          sessionStorage.setItem('signupSessionId', data.sessionId || sessionId || '');
+          sessionStorage.setItem('signupSessionId', data.sessionId || activeSessionId || '');
           sessionStorage.setItem('signupPhone', data.phoneNumber || getFullPhoneNumber());
         }
         window.location.href = '/signup/name';
@@ -215,7 +226,7 @@ export default function OtpCardView({
     } finally {
       setLoading(false);
     }
-  }, [otpDigits, phoneDigits, sessionId, onSuccess, login]);
+  }, [otpDigits, phoneDigits, activeSessionId, onSuccess, login]);
 
   const formatTTL = (seconds: number): string => {
     const m = Math.floor(seconds / 60);
