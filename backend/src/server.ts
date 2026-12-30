@@ -611,9 +611,14 @@ app.post(
   }
 );
 
-app.get('/health', async (_req, res) => {
-  await sql`SELECT 1`;
-  res.json({ ok: true });
+app.get('/api/health', async (req: any, res: any) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error('Health check DB error:', error);
+    res.status(503).json({ ok: false, error: 'Database unavailable' });
+  }
 });
 
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
