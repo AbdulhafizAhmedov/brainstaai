@@ -267,7 +267,12 @@ export const refresh = async (req: any, res: any) => {
     res.json({ accessToken: result.accessToken });
   } catch (err: any) {
     console.error('Refresh error:', err);
-    res.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_OPTIONS.path });
+    res.clearCookie(REFRESH_COOKIE_NAME, {
+      httpOnly: REFRESH_COOKIE_OPTIONS.httpOnly,
+      secure: REFRESH_COOKIE_OPTIONS.secure,
+      sameSite: REFRESH_COOKIE_OPTIONS.sameSite,
+      path: REFRESH_COOKIE_OPTIONS.path,
+    });
     res.status(401).json({
       error: err.message || 'Refresh token yaroqsiz.',
     });
@@ -281,7 +286,12 @@ export const logout = async (req: any, res: any) => {
       await invalidateAllSessions(userId).catch(() => {});
     }
   } finally {
-    res.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_OPTIONS.path });
+    res.clearCookie(REFRESH_COOKIE_NAME, {
+      httpOnly: REFRESH_COOKIE_OPTIONS.httpOnly,
+      secure: REFRESH_COOKIE_OPTIONS.secure,
+      sameSite: REFRESH_COOKIE_OPTIONS.sameSite,
+      path: REFRESH_COOKIE_OPTIONS.path,
+    });
     res.json({ success: true });
   }
 };

@@ -27,6 +27,9 @@ import { generalLimiter, authLimiter, aiLimiter, supportTicketLimiter } from './
 import { validateAIInput, autofillSchema, quizSchema, storySchema } from './schemas/ai.schemas.js';
 import adminRouter from './routes/admin.js';
 import { createAuthRouter } from './routes/auth.js';
+import { neon } from '@neondatabase/serverless';
+import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_OPTIONS } from './services/authService.js'; 
+const sql = neon(process.env.DATABASE_URL!);
 
 export const prisma = new PrismaClient();
 const app = express();
@@ -314,7 +317,12 @@ app.delete('/api/user/account', authenticateToken, async (req: any, res: any) =>
         where: { id: req.user.userId },
       })
     );
-    res.clearCookie('refreshToken', { path: '/api/auth' });
+    res.clearCookie(REFRESH_COOKIE_NAME, {
+      httpOnly: REFRESH_COOKIE_OPTIONS.httpOnly,
+      secure: REFRESH_COOKIE_OPTIONS.secure,
+      sameSite: REFRESH_COOKIE_OPTIONS.sameSite,
+      path: REFRESH_COOKIE_OPTIONS.path,
+    });
     res.json({ success: true, message: "Hisob muvaffaqiyatli o'chirildi." });
   } catch (error) {
     console.error('Delete account error:', error);
@@ -603,8 +611,9 @@ app.post(
   }
 );
 
-app.get('/health', (_req: Request, res: Response) => {
-  res.json({ ok: true, status: 'healthy', timestamp: new Date().toISOString() });
+app.get('/health', async (_req, res) => {
+  await sql`SELECT 1`;
+  res.json({ ok: true });
 });
 
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

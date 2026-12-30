@@ -57,7 +57,7 @@ export const env = {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
   COOKIE_SAMESITE: (() => {
-    const raw = (process.env.COOKIE_SAMESITE || 'strict').trim().toLowerCase();
+    const raw = (process.env.COOKIE_SAMESITE || 'none').trim().toLowerCase();
     if (raw === 'lax' || raw === 'none' || raw === 'strict') return raw;
     return 'strict';
   })() as 'strict' | 'lax' | 'none',
